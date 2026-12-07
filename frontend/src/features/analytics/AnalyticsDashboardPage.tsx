@@ -50,18 +50,86 @@ interface SustainabilityResponse {
   recent_eco_bookings?: EcoBookingTrace[];
 }
 
+interface MonthlyForecastPoint {
+  month_label: string;
+  month_num: number;
+  year: number;
+  season: string;
+  predicted_occupancy_pct: number;
+  projected_revenue_inr: number;
+  recommended_multiplier: number;
+  pricing_action: string;
+}
+
+interface DowBreakdownPoint {
+  day_name: string;
+  is_weekend: boolean;
+  avg_occupancy_pct: number;
+  avg_daily_revenue_inr: number;
+  demand_tier: string;
+  suggested_adjustment_pct: number;
+}
+
+interface SeasonBreakdownPoint {
+  season_name: string;
+  months_label: string;
+  avg_occupancy_pct: number;
+  avg_daily_revenue_inr: number;
+  recommended_multiplier: number;
+  strategy: string;
+}
+
+interface LocalityPeerPoint {
+  branch_id: number;
+  branch_name: string;
+  city: string;
+  locality: string;
+  star_rating: number;
+  eco_certified: boolean;
+  avg_nightly_rate_inr: number;
+  historical_occupancy_pct: number;
+  predicted_30d_occupancy_pct: number;
+  projected_30d_revenue_inr: number;
+  demand_signal: string;
+  is_current: boolean;
+}
+
+interface MlRecommendation {
+  id: string;
+  category: string;
+  title: string;
+  impact_label: string;
+  reason: string;
+  suggested_multiplier: number;
+}
+
+type ExtendedForecast = ForecastResponse & {
+  status?: string;
+  recorded_bookings?: number;
+  required_minimum?: number;
+  branch_name?: string;
+  city?: string;
+  base_rate_inr?: number;
+  monthly_forecast?: MonthlyForecastPoint[];
+  day_of_week_breakdown?: DowBreakdownPoint[];
+  season_breakdown?: SeasonBreakdownPoint[];
+  locality_comparison?: LocalityPeerPoint[];
+  recommendations?: MlRecommendation[];
+};
+
 export function AnalyticsDashboardPage({ branchId }: { branchId?: number }) {
   const { token } = useAuthStore();
   const [insights, setInsights] = useState<RubricInsight[]>([]);
   const [sustainability, setSustainability] = useState<SustainabilityResponse | null>(null);
-  const [forecast, setForecast] = useState<(ForecastResponse & { status?: string; recorded_bookings?: number; required_minimum?: number }) | null>(null);
+  const [forecast, setForecast] = useState<ExtendedForecast | null>(null);
+  const [forecastTab, setForecastTab] = useState<"daily" | "monthly" | "dow" | "season" | "locality">("daily");
   const [selectedSql, setSelectedSql] = useState<RubricInsight | null>(null);
   const [appliedMsg, setAppliedMsg] = useState<string | null>(null);
   const [showEcoTrace, setShowEcoTrace] = useState(false);
 
-  const handleApplyPricing = async () => {
+  const handleApplyPricing = async (customMult?: number) => {
     if (!forecast) return;
-    const mult = (forecast.summary as { recommended_multiplier?: number }).recommended_multiplier ?? 1.05;
+    const mult = customMult ?? (forecast.summary as { recommended_multiplier?: number }).recommended_multiplier ?? 1.05;
     await apiRequest(
       "/api/analytics/apply-pricing",
       {
@@ -148,22 +216,257 @@ export function AnalyticsDashboardPage({ branchId }: { branchId?: number }) {
               </p>
             </div>
           ) : (
-            <div className="h-64 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={forecast.forecast.slice(0, 30)}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis dataKey="date" tick={{ fontSize: 10 }} />
-                  <YAxis tick={{ fontSize: 11 }} />
-                  <Tooltip />
-                  <Area
-                    type="monotone"
-                    dataKey="predicted_occupancy_pct"
-                    name="Occupancy %"
-                    stroke="#2563eb"
-                    fill="#dbeafe"
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
+            <div className="space-y-6">
+              {/* Forecast Dimension Switcher */}
+              <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
+                {(
+                  [
+                    ["daily", "Daily (90d)"],
+                    ["monthly", "Monthly (12m)"],
+                    ["dow", "Day of Week"],
+                    ["season", "Seasonal"],
+                    ["locality", "Locality & Peers"],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setForecastTab(key)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                      forecastTab === key
+                        ? "bg-slate-900 text-white"
+                        : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              {forecastTab === "daily" && (
+                <div className="h-64 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={forecast.forecast.slice(0, 30)}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                      <XAxis dataKey="date" tick={{ fontSize: 10 }} />
+                      <YAxis tick={{ fontSize: 11 }} />
+                      <Tooltip />
+                      <Area
+                        type="monotone"
+                        dataKey="predicted_occupancy_pct"
+                        name="Occupancy %"
+                        stroke="#2563eb"
+                        fill="#dbeafe"
+                      />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+
+              {forecastTab === "monthly" && (
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+                  <div className="h-64 lg:col-span-6">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={forecast.monthly_forecast ?? []}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                        <XAxis dataKey="month_label" tick={{ fontSize: 10 }} />
+                        <YAxis tick={{ fontSize: 11 }} />
+                        <Tooltip />
+                        <Bar dataKey="predicted_occupancy_pct" name="Occupancy %" fill="#2563eb" radius={[4, 4, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                  <div className="max-h-64 overflow-y-auto border border-slate-200 lg:col-span-6">
+                    <table className="w-full text-left text-xs">
+                      <thead className="sticky top-0 bg-slate-50 text-slate-600">
+                        <tr>
+                          <th className="px-3 py-2 font-semibold">Month</th>
+                          <th className="px-3 py-2 font-semibold">Season</th>
+                          <th className="px-3 py-2 font-semibold">Occ %</th>
+                          <th className="px-3 py-2 font-semibold">Projected Rev</th>
+                          <th className="px-3 py-2 font-semibold">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {(forecast.monthly_forecast ?? []).map((m) => (
+                          <tr key={m.month_label}>
+                            <td className="px-3 py-2 font-semibold text-slate-900">{m.month_label}</td>
+                            <td className="px-3 py-2 text-slate-600">{m.season}</td>
+                            <td className="px-3 py-2 font-semibold text-blue-700">{m.predicted_occupancy_pct}%</td>
+                            <td className="px-3 py-2 text-emerald-700">{formatINR(m.projected_revenue_inr)}</td>
+                            <td className="px-3 py-2">
+                              <span className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700">
+                                {m.pricing_action.replace(/_/g, " ")}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {forecastTab === "dow" && (
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+                  <div className="h-60 lg:col-span-6">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={forecast.day_of_week_breakdown ?? []}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                        <XAxis dataKey="day_name" tick={{ fontSize: 11 }} />
+                        <YAxis tick={{ fontSize: 11 }} />
+                        <Tooltip />
+                        <Bar dataKey="avg_occupancy_pct" name="Avg Occupancy %" fill="#0f172a" radius={[4, 4, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:col-span-6">
+                    {(forecast.day_of_week_breakdown ?? []).map((d) => (
+                      <div key={d.day_name} className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold text-slate-900">{d.day_name}</span>
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[9px] font-bold ${
+                              d.demand_tier === "PEAK"
+                                ? "bg-emerald-100 text-emerald-800"
+                                : d.demand_tier === "SOFT"
+                                ? "bg-amber-100 text-amber-800"
+                                : "bg-slate-200 text-slate-700"
+                            }`}
+                          >
+                            {d.demand_tier}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-lg font-bold text-slate-900">{d.avg_occupancy_pct}%</p>
+                        <p className="text-[11px] text-slate-600">{formatINR(d.avg_daily_revenue_inr)}/day</p>
+                        <p className="mt-1 text-[10px] font-semibold text-blue-700">
+                          {d.suggested_adjustment_pct >= 0 ? `+${d.suggested_adjustment_pct}%` : `${d.suggested_adjustment_pct}%`} rate
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {forecastTab === "season" && (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  {(forecast.season_breakdown ?? []).map((s) => (
+                    <div key={s.season_name} className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+                      <div>
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                          {s.months_label}
+                        </span>
+                        <h3 className="text-sm font-bold text-slate-900">{s.season_name}</h3>
+                        <p className="mt-2 text-2xl font-bold text-blue-900">{s.avg_occupancy_pct}%</p>
+                        <p className="text-xs text-emerald-700">
+                          Avg {formatINR(s.avg_daily_revenue_inr)} / day
+                        </p>
+                        <p className="mt-2 text-xs text-slate-600">{s.strategy}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void handleApplyPricing(s.recommended_multiplier)}
+                        className="mt-3 w-full border border-slate-900 bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-900 hover:bg-slate-900 hover:text-white"
+                      >
+                        Apply {s.recommended_multiplier}x Rate
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {forecastTab === "locality" && (
+                <div className="overflow-x-auto border border-slate-200">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 text-slate-600">
+                      <tr>
+                        <th className="px-3 py-2 font-semibold">Property</th>
+                        <th className="px-3 py-2 font-semibold">City &amp; Locality</th>
+                        <th className="px-3 py-2 font-semibold">Avg Rate</th>
+                        <th className="px-3 py-2 font-semibold">Historical Occ</th>
+                        <th className="px-3 py-2 font-semibold">30d ML Forecast</th>
+                        <th className="px-3 py-2 font-semibold">30d Projected Rev</th>
+                        <th className="px-3 py-2 font-semibold">Signal</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {(forecast.locality_comparison ?? []).map((loc) => (
+                        <tr key={loc.branch_id} className={loc.is_current ? "bg-blue-50/60" : "hover:bg-slate-50"}>
+                          <td className="px-3 py-2 font-semibold text-slate-900">
+                            {loc.branch_name}
+                            {loc.is_current && (
+                              <span className="ml-2 rounded bg-blue-600 px-1.5 py-0.5 text-[9px] font-bold text-white">
+                                CURRENT
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2 text-slate-600">
+                            {loc.city} • {loc.locality}
+                          </td>
+                          <td className="px-3 py-2 text-slate-900">{formatINR(loc.avg_nightly_rate_inr)}</td>
+                          <td className="px-3 py-2 text-slate-700">{loc.historical_occupancy_pct}%</td>
+                          <td className="px-3 py-2 font-bold text-blue-700">{loc.predicted_30d_occupancy_pct}%</td>
+                          <td className="px-3 py-2 font-semibold text-emerald-700">
+                            {formatINR(loc.projected_30d_revenue_inr)}
+                          </td>
+                          <td className="px-3 py-2">
+                            <span
+                              className={`rounded px-2 py-0.5 text-[10px] font-bold ${
+                                loc.demand_signal === "SURGE"
+                                  ? "bg-emerald-100 text-emerald-800"
+                                  : loc.demand_signal === "PROMO"
+                                  ? "bg-amber-100 text-amber-800"
+                                  : "bg-slate-100 text-slate-700"
+                              }`}
+                            >
+                              {loc.demand_signal}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {/* Data-Driven Pricing & Yield Recommendations */}
+              {(forecast.recommendations ?? []).length > 0 && (
+                <div className="border-t border-slate-200 pt-4">
+                  <p className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-700">
+                    Recommended Revenue Actions (Data-Driven)
+                  </p>
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                    {(forecast.recommendations ?? []).map((rec) => (
+                      <div key={rec.id} className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+                        <div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700">
+                              {rec.category}
+                            </span>
+                            <span className="rounded bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-700 border border-slate-200">
+                              {rec.impact_label}
+                            </span>
+                          </div>
+                          <h4 className="mt-1 text-xs font-bold text-slate-900">{rec.title}</h4>
+                          <p className="mt-1 text-[11px] text-slate-600">{rec.reason}</p>
+                        </div>
+                        <div className="mt-3 flex items-center justify-between border-t border-slate-200 pt-2">
+                          <span className="text-[11px] font-semibold text-slate-700">
+                            Suggested Multiplier: {rec.suggested_multiplier}x
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => void handleApplyPricing(rec.suggested_multiplier)}
+                            className="bg-slate-900 px-3 py-1 text-[11px] font-semibold text-white hover:bg-slate-800"
+                          >
+                            Apply {rec.suggested_multiplier}x
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </section>

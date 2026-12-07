@@ -119,6 +119,7 @@ export function PartnerRegisterPage() {
     );
   };
   const [starRating, setStarRating] = useState(5);
+  const [propertyType, setPropertyType] = useState<"STAY_ONLY" | "DINING_ONLY" | "STAY_AND_DINING">("STAY_AND_DINING");
   const [gstin, setGstin] = useState("27AABCS1429B1ZS");
   const [ecoCertified, setEcoCertified] = useState(true);
   const [contactPhone, setContactPhone] = useState("+91-20-6123-4500");
@@ -156,18 +157,20 @@ export function PartnerRegisterPage() {
             latitude,
             longitude,
             star_rating: starRating,
+            property_type: propertyType,
             gstin: gstin || null,
             eco_certified: ecoCertified,
             contact_phone: contactPhone,
-            room_types: roomTypes,
-            restaurant: includeRestaurant && restName.trim()
-              ? {
-                  name: restName.trim(),
-                  cuisine_type: restCuisine,
-                  avg_cost_for_two_inr: restCost,
-                  total_capacity: restCapacity,
-                }
-              : null,
+            room_types: propertyType !== "DINING_ONLY" ? roomTypes : undefined,
+            restaurant:
+              propertyType === "DINING_ONLY" || (propertyType === "STAY_AND_DINING" && includeRestaurant && restName.trim())
+                ? {
+                    name: restName.trim() || hotelName.trim(),
+                    cuisine_type: restCuisine,
+                    avg_cost_for_two_inr: restCost,
+                    total_capacity: restCapacity,
+                  }
+                : null,
             manager_name: managerName,
             manager_email: managerEmail,
             manager_password: managerPassword,
@@ -212,7 +215,34 @@ export function PartnerRegisterPage() {
           {step === 1 && (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="sm:col-span-2">
-                <label className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#52524E]">Hotel Name</label>
+                <label className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#52524E]">
+                  Property Type
+                </label>
+                <div className="mt-1 grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      { id: "STAY_ONLY", label: "Stay Only (Hotel)" },
+                      { id: "DINING_ONLY", label: "Dining Only (Restaurant)" },
+                      { id: "STAY_AND_DINING", label: "Stay & Dining (Both)" },
+                    ] as const
+                  ).map((pt) => (
+                    <button
+                      key={pt.id}
+                      type="button"
+                      onClick={() => setPropertyType(pt.id)}
+                      className={`border px-3 py-2 text-xs font-semibold ${
+                        propertyType === pt.id
+                          ? "border-[#121212] bg-[#121212] text-white"
+                          : "border-[#E5E5E0] bg-[#FBFBF9] text-[#52524E]"
+                      }`}
+                    >
+                      {pt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="sm:col-span-2">
+                <label className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#52524E]">Property / Venue Name</label>
                 <input required value={hotelName} onChange={(e) => setHotelName(e.target.value)} placeholder="StayGrid Koregaon Park" className="mt-1 w-full border border-[#E5E5E0] bg-[#FBFBF9] px-3 py-2 text-sm" />
               </div>
               <div>
@@ -315,78 +345,88 @@ export function PartnerRegisterPage() {
 
           {step === 2 && (
             <div className="space-y-5">
-              <div>
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-[0.08em] text-[#121212]">Room Categories</span>
-                  <button
-                    type="button"
-                    onClick={() => setRoomTypes([...roomTypes, { type_name: "Standard Room", base_price_inr: 4500, rooms_count: 4, max_occupancy: 2 }])}
-                    className="flex items-center gap-1 border border-[#E5E5E0] px-2.5 py-1 text-[11px] font-semibold"
-                  >
-                    <Plus className="h-3 w-3" /> Add Category
-                  </button>
-                </div>
-                <div className="space-y-2">
-                  {roomTypes.map((rt, idx) => (
-                    <div key={idx} className="grid grid-cols-12 gap-2 border border-[#E5E5E0] bg-[#FBFBF9] p-2.5">
-                      <input
-                        value={rt.type_name}
-                        onChange={(e) => {
-                          const next = [...roomTypes];
-                          next[idx].type_name = e.target.value;
-                          setRoomTypes(next);
-                        }}
-                        placeholder="Category"
-                        className="col-span-5 border border-[#E5E5E0] bg-white px-2 py-1 text-xs"
-                      />
-                      <input
-                        type="number"
-                        value={rt.base_price_inr}
-                        onChange={(e) => {
-                          const next = [...roomTypes];
-                          next[idx].base_price_inr = Number(e.target.value);
-                          setRoomTypes(next);
-                        }}
-                        placeholder="Rate ₹"
-                        className="col-span-3 border border-[#E5E5E0] bg-white px-2 py-1 text-xs"
-                      />
-                      <input
-                        type="number"
-                        value={rt.rooms_count}
-                        onChange={(e) => {
-                          const next = [...roomTypes];
-                          next[idx].rooms_count = Number(e.target.value);
-                          setRoomTypes(next);
-                        }}
-                        placeholder="Rooms"
-                        className="col-span-3 border border-[#E5E5E0] bg-white px-2 py-1 text-xs"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => roomTypes.length > 1 && setRoomTypes(roomTypes.filter((_, i) => i !== idx))}
-                        className="col-span-1 flex items-center justify-center text-[#52524E] hover:text-red-600"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="border-t border-[#E5E5E0] pt-4">
-                <label className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.08em] text-[#121212]">
-                  <input type="checkbox" checked={includeRestaurant} onChange={(e) => setIncludeRestaurant(e.target.checked)} />
-                  Include In-House Restaurant (Optional)
-                </label>
-                {includeRestaurant && (
-                  <div className="mt-3 grid grid-cols-2 gap-3">
-                    <input value={restName} onChange={(e) => setRestName(e.target.value)} placeholder="Restaurant Name (e.g. Banyan Bistro)" className="border border-[#E5E5E0] bg-[#FBFBF9] px-3 py-2 text-xs" />
-                    <input value={restCuisine} onChange={(e) => setRestCuisine(e.target.value)} placeholder="Cuisine Type" className="border border-[#E5E5E0] bg-[#FBFBF9] px-3 py-2 text-xs" />
-                    <input type="number" value={restCost} onChange={(e) => setRestCost(Number(e.target.value))} placeholder="Avg Cost for Two (₹)" className="border border-[#E5E5E0] bg-[#FBFBF9] px-3 py-2 text-xs" />
-                    <input type="number" value={restCapacity} onChange={(e) => setRestCapacity(Number(e.target.value))} placeholder="Seating Capacity" className="border border-[#E5E5E0] bg-[#FBFBF9] px-3 py-2 text-xs" />
+              {propertyType !== "DINING_ONLY" && (
+                <div>
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase tracking-[0.08em] text-[#121212]">Room Categories</span>
+                    <button
+                      type="button"
+                      onClick={() => setRoomTypes([...roomTypes, { type_name: "Standard Room", base_price_inr: 4500, rooms_count: 4, max_occupancy: 2 }])}
+                      className="flex items-center gap-1 border border-[#E5E5E0] px-2.5 py-1 text-[11px] font-semibold"
+                    >
+                      <Plus className="h-3 w-3" /> Add Category
+                    </button>
                   </div>
-                )}
-              </div>
+                  <div className="space-y-2">
+                    {roomTypes.map((rt, idx) => (
+                      <div key={idx} className="grid grid-cols-12 gap-2 border border-[#E5E5E0] bg-[#FBFBF9] p-2.5">
+                        <input
+                          value={rt.type_name}
+                          onChange={(e) => {
+                            const next = [...roomTypes];
+                            next[idx].type_name = e.target.value;
+                            setRoomTypes(next);
+                          }}
+                          placeholder="Category"
+                          className="col-span-5 border border-[#E5E5E0] bg-white px-2 py-1 text-xs"
+                        />
+                        <input
+                          type="number"
+                          value={rt.base_price_inr}
+                          onChange={(e) => {
+                            const next = [...roomTypes];
+                            next[idx].base_price_inr = Number(e.target.value);
+                            setRoomTypes(next);
+                          }}
+                          placeholder="Rate ₹"
+                          className="col-span-3 border border-[#E5E5E0] bg-white px-2 py-1 text-xs"
+                        />
+                        <input
+                          type="number"
+                          value={rt.rooms_count}
+                          onChange={(e) => {
+                            const next = [...roomTypes];
+                            next[idx].rooms_count = Number(e.target.value);
+                            setRoomTypes(next);
+                          }}
+                          placeholder="Rooms"
+                          className="col-span-3 border border-[#E5E5E0] bg-white px-2 py-1 text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => roomTypes.length > 1 && setRoomTypes(roomTypes.filter((_, i) => i !== idx))}
+                          className="col-span-1 flex items-center justify-center text-[#52524E] hover:text-red-600"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {propertyType !== "STAY_ONLY" && (
+                <div className={propertyType === "STAY_AND_DINING" ? "border-t border-[#E5E5E0] pt-4" : ""}>
+                  {propertyType === "STAY_AND_DINING" ? (
+                    <label className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.08em] text-[#121212]">
+                      <input type="checkbox" checked={includeRestaurant} onChange={(e) => setIncludeRestaurant(e.target.checked)} />
+                      Include In-House Restaurant (Optional)
+                    </label>
+                  ) : (
+                    <p className="text-xs font-bold uppercase tracking-[0.08em] text-[#121212]">
+                      Restaurant &amp; Dining Tables Setup
+                    </p>
+                  )}
+                  {(propertyType === "DINING_ONLY" || includeRestaurant) && (
+                    <div className="mt-3 grid grid-cols-2 gap-3">
+                      <input required={propertyType === "DINING_ONLY"} value={restName} onChange={(e) => setRestName(e.target.value)} placeholder="Restaurant Name (e.g. Banyan Bistro)" className="border border-[#E5E5E0] bg-[#FBFBF9] px-3 py-2 text-xs" />
+                      <input value={restCuisine} onChange={(e) => setRestCuisine(e.target.value)} placeholder="Cuisine Type" className="border border-[#E5E5E0] bg-[#FBFBF9] px-3 py-2 text-xs" />
+                      <input type="number" value={restCost} onChange={(e) => setRestCost(Number(e.target.value))} placeholder="Avg Cost for Two (₹)" className="border border-[#E5E5E0] bg-[#FBFBF9] px-3 py-2 text-xs" />
+                      <input type="number" value={restCapacity} onChange={(e) => setRestCapacity(Number(e.target.value))} placeholder="Seating Capacity" className="border border-[#E5E5E0] bg-[#FBFBF9] px-3 py-2 text-xs" />
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div className="flex justify-between pt-2">
                 <button type="button" onClick={() => setStep(1)} className="border border-[#E5E5E0] px-5 py-2.5 text-xs font-semibold uppercase tracking-[0.08em]">

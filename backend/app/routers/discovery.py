@@ -55,7 +55,9 @@ def search_hotels(
             LEFT JOIN room_types rt ON hb.branch_id = rt.branch_id
             LEFT JOIN rooms r ON hb.branch_id = r.branch_id
             LEFT JOIN reviews rev ON hb.branch_id = rev.branch_id
-            WHERE hb.is_active = TRUE AND hb.star_rating >= %s
+            WHERE hb.is_active = TRUE
+              AND hb.property_type IN ('STAY_ONLY', 'STAY_AND_DINING')
+              AND hb.star_rating >= %s
         """
         params.append(min_stars)
 

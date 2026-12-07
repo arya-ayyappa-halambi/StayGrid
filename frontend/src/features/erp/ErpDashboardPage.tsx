@@ -12,6 +12,7 @@ import {
   PlusCircle,
   UserMinus,
   Users,
+  UtensilsCrossed,
   X,
 } from "lucide-react";
 import { DepartmentItem, ServiceTask, StaffMember, TimelineBooking, TimelineRoom } from "../../shared/contracts";
@@ -24,6 +25,22 @@ interface BranchOption {
   branch_id: number;
   name: string;
   city: string;
+  property_type?: "STAY_ONLY" | "DINING_ONLY" | "STAY_AND_DINING";
+}
+
+interface HostDeskReservation {
+  reservation_id: number;
+  reservation_code: string;
+  reservation_date: string;
+  time_slot: string;
+  party_size: number;
+  status: "CONFIRMED" | "SEATED" | "COMPLETED" | "CANCELLED";
+  special_requests: string | null;
+  table_number: string;
+  location_zone: string;
+  guest_name: string;
+  guest_phone: string;
+  loyalty_tier: string;
 }
 
 interface AvailableRoom {
@@ -100,7 +117,9 @@ export function ErpDashboardPage() {
 
   const [branchId, setBranchId] = useState<number>(user?.branch_id ?? 1);
   const [branches, setBranches] = useState<BranchOption[]>([]);
-  const [subTab, setSubTab] = useState<"timeline" | "departments" | "tasks" | "ledger" | "payroll" | "pricing">(defaultTab);
+  const [subTab, setSubTab] = useState<"timeline" | "departments" | "tasks" | "ledger" | "payroll" | "pricing" | "hostdesk">(defaultTab);
+  const [hostDeskRest, setHostDeskRest] = useState<{ restaurant_id: number; name: string; cuisine_type: string } | null>(null);
+  const [hostDeskList, setHostDeskList] = useState<HostDeskReservation[]>([]);
   const [branchRoomTypes, setBranchRoomTypes] = useState<Array<{ room_type_id: number; type_name: string; base_price_inr: number; total_rooms: number }>>([]);
   const [priceDrafts, setPriceDrafts] = useState<Record<number, number>>({});
 
@@ -215,6 +234,15 @@ export function ErpDashboardPage() {
           drafts[rt.room_type_id] = rt.base_price_inr;
         });
         setPriceDrafts(drafts);
+      }
+
+      if (isFrontDesk || isBranchManager || isDeptHead) {
+        const hdRes = await apiRequest<{
+          restaurant: { restaurant_id: number; name: string; cuisine_type: string } | null;
+          reservations: HostDeskReservation[];
+        }>(`/api/dining/host-desk?branch_id=${activeBranchId}`, {}, token);
+        setHostDeskRest(hdRes.restaurant);
+        setHostDeskList(hdRes.reservations);
       }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Failed to load ERP data");
@@ -389,6 +417,16 @@ export function ErpDashboardPage() {
             }`}
           >
             <IndianRupee className="h-4 w-4" /> Room Pricing
+          </button>
+        )}
+        {hostDeskRest && (
+          <button
+            onClick={() => setSubTab("hostdesk")}
+            className={`flex items-center gap-1.5 px-4 py-2 text-xs font-semibold uppercase tracking-[0.06em] ${
+              subTab === "hostdesk" ? "bg-[#121212] text-white" : "text-[#52524E] hover:text-[#121212]"
+            }`}
+          >
+            <UtensilsCrossed className="h-4 w-4" /> Restaurant Host Desk ({hostDeskList.filter((r) => r.status === "CONFIRMED" || r.status === "SEATED").length})
           </button>
         )}
       </div>
@@ -827,6 +865,79 @@ export function ErpDashboardPage() {
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {subTab === "hostdesk" && hostDeskRest && (
+        <div className="space-y-4">
+          <div className="border border-[#E5E5E0] bg-white p-4">
+            <h2 className="text-sm font-bold text-[#121212]">{hostDeskRest.name}</h2>
+            <p className="text-xs text-[#52524E]">{hostDeskRest.cuisine_type} • Live Table Reservations</p>
+          </div>
+          <div className="overflow-hidden border border-[#E5E5E0] bg-white">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[#FBFBF9] text-[#52524E]">
+                <tr>
+                  <th className="px-4 py-3 font-semibold">Ref</th>
+                  <th className="px-4 py-3 font-semibold">Guest</th>
+                  <th className="px-4 py-3 font-semibold">Date &amp; Slot</th>
+                  <th className="px-4 py-3 font-semibold">Table</th>
+                  <th className="px-4 py-3 font-semibold">Status</th>
+                  <th className="px-4 py-3 font-semibold">Host Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E5E5E0]">
+                {hostDeskList.map((r) => (
+                  <tr key={r.reservation_id}>
+                    <td className="px-4 py-2.5 font-mono font-bold">{r.reservation_code}</td>
+                    <td className="px-4 py-2.5 font-semibold">
+                      {r.guest_name}
+                      <span className="block text-[10px] font-normal text-[#52524E]">{r.guest_phone}</span>
+                    </td>
+                    <td className="px-4 py-2.5">{r.reservation_date} @ {r.time_slot} ({r.party_size}p)</td>
+                    <td className="px-4 py-2.5 font-bold">{r.table_number} ({r.location_zone})</td>
+                    <td className="px-4 py-2.5">
+                      <span className="border border-[#E5E5E0] bg-[#FBFBF9] px-2 py-0.5 text-[10px] font-bold">
+                        {r.status}
+                      </span>
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <div className="flex gap-1.5">
+                        {r.status === "CONFIRMED" && (
+                          <button
+                            onClick={() =>
+                              void apiRequest(
+                                `/api/dining/reservations/${r.reservation_id}/status`,
+                                { method: "PATCH", body: JSON.stringify({ status: "SEATED" }) },
+                                token
+                              ).then(() => loadErpData())
+                            }
+                            className="bg-[#121212] px-2.5 py-1 text-[10px] font-semibold text-white"
+                          >
+                            Seat Guest
+                          </button>
+                        )}
+                        {r.status === "SEATED" && (
+                          <button
+                            onClick={() =>
+                              void apiRequest(
+                                `/api/dining/reservations/${r.reservation_id}/status`,
+                                { method: "PATCH", body: JSON.stringify({ status: "COMPLETED" }) },
+                                token
+                              ).then(() => loadErpData())
+                            }
+                            className="bg-[#15803D] px-2.5 py-1 text-[10px] font-semibold text-white"
+                          >
+                            Complete &amp; Free
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 

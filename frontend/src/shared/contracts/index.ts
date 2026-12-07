@@ -113,12 +113,14 @@ export interface BookingRecord {
 
 export interface TableReservationRecord {
   reservation_id: number;
+  reservation_code?: string;
   reservation_date: string;
   time_slot: string;
   party_size: number;
   status: "CONFIRMED" | "SEATED" | "COMPLETED" | "CANCELLED";
   special_requests: string | null;
   restaurant_name: string;
+  restaurant_address?: string;
   cuisine_type: string;
   city: string;
   table_number: string;

@@ -98,12 +98,13 @@ def main():
 
             # 2. Branches
             branch_ids = []
-            for c_idx, name, city, state, addr, lat, lng, stars, eco, phone, img in BRANCHES:
+            for b_idx, (c_idx, name, city, state, addr, lat, lng, stars, eco, phone, img) in enumerate(BRANCHES):
+                p_type = "STAY_ONLY" if b_idx == 5 else "STAY_AND_DINING"
                 cur.execute(
                     """INSERT INTO hotel_branches
-                    (chain_id, name, city, state, address, latitude, longitude, star_rating, eco_certified, contact_phone, image_url)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
-                    (chain_ids[c_idx], name, city, state, addr, lat, lng, stars, eco, phone, img),
+                    (chain_id, name, city, state, address, latitude, longitude, star_rating, property_type, eco_certified, contact_phone, image_url)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                    (chain_ids[c_idx], name, city, state, addr, lat, lng, stars, p_type, eco, phone, img),
                 )
                 branch_ids.append(cur.lastrowid)
 

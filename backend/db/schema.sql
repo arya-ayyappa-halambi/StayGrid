@@ -49,6 +49,7 @@ CREATE TABLE hotel_branches (
     latitude DECIMAL(10, 7) NOT NULL,
     longitude DECIMAL(10, 7) NOT NULL,
     star_rating TINYINT NOT NULL CHECK (star_rating BETWEEN 1 AND 5),
+    property_type ENUM('STAY_ONLY', 'DINING_ONLY', 'STAY_AND_DINING') NOT NULL DEFAULT 'STAY_AND_DINING',
     eco_certified BOOLEAN NOT NULL DEFAULT FALSE,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     gstin VARCHAR(32) DEFAULT NULL,

@@ -247,7 +247,12 @@ export function GuestPortalPage() {
           {reservations.map((r) => (
             <div key={r.reservation_id} className="border border-[#E5E5E0] bg-white p-4">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-[#121212]">{r.restaurant_name}</span>
+                <div>
+                  <span className="block font-mono text-[10px] font-bold text-[#52524E]">
+                    {r.reservation_code ?? `RES #${r.reservation_id}`}
+                  </span>
+                  <span className="text-xs font-bold text-[#121212]">{r.restaurant_name}</span>
+                </div>
                 <span
                   className={`px-2 py-0.5 text-[10px] font-bold ${
                     r.status === "CANCELLED" ? "bg-red-50 text-red-700" : "bg-emerald-50 text-[#15803D]"

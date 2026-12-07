@@ -39,6 +39,7 @@ class RegisterHotelRequest(BaseModel):
     latitude: float = Field(ge=-90, le=90)
     longitude: float = Field(ge=-180, le=180)
     star_rating: int = Field(ge=1, le=5)
+    property_type: str = "STAY_AND_DINING"
     eco_certified: bool = True
     gstin: Optional[str] = None
     contact_phone: str = Field(min_length=7, max_length=20)
@@ -56,6 +57,7 @@ class RegisterHotelRequest(BaseModel):
 @router.post("/register-hotel")
 def register_hotel(req: RegisterHotelRequest):
     email_clean = req.manager_email.strip().lower()
+    prop_type = req.property_type if req.property_type in ("STAY_ONLY", "DINING_ONLY", "STAY_AND_DINING") else "STAY_AND_DINING"
     with db_transaction() as cur:
         cur.execute("SELECT staff_id FROM staff WHERE email = %s", (email_clean,))
         if cur.fetchone():
@@ -64,12 +66,12 @@ def register_hotel(req: RegisterHotelRequest):
         cur.execute(
             """
             INSERT INTO hotel_branches
-            (chain_id, name, city, state, address, latitude, longitude, star_rating, eco_certified, gstin, contact_phone, image_url)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            (chain_id, name, city, state, address, latitude, longitude, star_rating, property_type, eco_certified, gstin, contact_phone, image_url)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             """,
             (
                 req.chain_id, req.hotel_name.strip(), req.city.strip(), req.state.strip(),
-                req.address.strip(), req.latitude, req.longitude, req.star_rating,
+                req.address.strip(), req.latitude, req.longitude, req.star_rating, prop_type,
                 req.eco_certified, req.gstin.strip() if req.gstin else None,
                 req.contact_phone.strip(), req.image_url,
             ),
@@ -91,35 +93,36 @@ def register_hotel(req: RegisterHotelRequest):
             if d_type == "MANAGEMENT":
                 mgmt_dept_id = cur.lastrowid
 
-        rt_inputs = req.room_types if req.room_types and len(req.room_types) > 0 else [
-            RoomTypeInput(
-                type_name=req.room_type_name,
-                base_price_inr=req.base_price_inr,
-                rooms_count=req.initial_rooms_count,
-            )
-        ]
-
-        floor_num = 1
-        for rt_in in rt_inputs:
-            cur.execute(
-                """
-                INSERT INTO room_types (branch_id, type_name, base_price_inr, max_occupancy, amenities_json, size_sqft)
-                VALUES (%s, %s, %s, %s, %s, %s)
-                """,
-                (
-                    branch_id, rt_in.type_name.strip(), rt_in.base_price_inr,
-                    rt_in.max_occupancy, json.dumps(["Wi-Fi", "AC", "Smart TV", "Rain Shower"]), rt_in.size_sqft,
-                ),
-            )
-            rt_id = cur.lastrowid
-            for i in range(1, rt_in.rooms_count + 1):
-                cur.execute(
-                    "INSERT INTO rooms (branch_id, room_type_id, room_number, floor_num, status) VALUES (%s, %s, %s, %s, 'AVAILABLE')",
-                    (branch_id, rt_id, str(floor_num * 100 + i), floor_num),
+        if prop_type in ("STAY_ONLY", "STAY_AND_DINING"):
+            rt_inputs = req.room_types if req.room_types and len(req.room_types) > 0 else [
+                RoomTypeInput(
+                    type_name=req.room_type_name,
+                    base_price_inr=req.base_price_inr,
+                    rooms_count=req.initial_rooms_count,
                 )
-            floor_num += 1
+            ]
 
-        if req.restaurant:
+            floor_num = 1
+            for rt_in in rt_inputs:
+                cur.execute(
+                    """
+                    INSERT INTO room_types (branch_id, type_name, base_price_inr, max_occupancy, amenities_json, size_sqft)
+                    VALUES (%s, %s, %s, %s, %s, %s)
+                    """,
+                    (
+                        branch_id, rt_in.type_name.strip(), rt_in.base_price_inr,
+                        rt_in.max_occupancy, json.dumps(["Wi-Fi", "AC", "Smart TV", "Rain Shower"]), rt_in.size_sqft,
+                    ),
+                )
+                rt_id = cur.lastrowid
+                for i in range(1, rt_in.rooms_count + 1):
+                    cur.execute(
+                        "INSERT INTO rooms (branch_id, room_type_id, room_number, floor_num, status) VALUES (%s, %s, %s, %s, 'AVAILABLE')",
+                        (branch_id, rt_id, str(floor_num * 100 + i), floor_num),
+                    )
+                floor_num += 1
+
+        if prop_type in ("DINING_ONLY", "STAY_AND_DINING") and req.restaurant:
             total_tables = max(4, req.restaurant.total_capacity // 4)
             cur.execute(
                 """
@@ -134,10 +137,12 @@ def register_hotel(req: RegisterHotelRequest):
                 ),
             )
             rest_id = cur.lastrowid
+            zones = ["INDOOR", "OUTDOOR", "ROOFTOP", "PRIVATE"]
             for t_i in range(1, total_tables + 1):
+                cap = 2 if t_i <= 2 else (4 if t_i <= total_tables - 2 else 6)
                 cur.execute(
-                    "INSERT INTO restaurant_tables (restaurant_id, table_number, seating_capacity, location_zone) VALUES (%s, %s, 4, 'INDOOR')",
-                    (rest_id, f"T{t_i}"),
+                    "INSERT INTO restaurant_tables (restaurant_id, table_number, seating_capacity, location_zone) VALUES (%s, %s, %s, %s)",
+                    (rest_id, f"T{t_i}", cap, zones[t_i % len(zones)]),
                 )
 
         cur.execute(

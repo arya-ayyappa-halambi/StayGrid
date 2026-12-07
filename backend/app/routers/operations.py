@@ -287,14 +287,14 @@ def list_all_branches(user: AuthUser = Depends(require_roles(*ERP_ROLES))):
     with db_readonly() as cur:
         if user.role == "CHAIN_ADMIN" and user.chain_id is not None:
             cur.execute(
-                "SELECT branch_id, chain_id, name, city FROM hotel_branches WHERE chain_id = %s ORDER BY branch_id ASC",
+                "SELECT branch_id, chain_id, name, city, property_type FROM hotel_branches WHERE chain_id = %s ORDER BY branch_id ASC",
                 (user.chain_id,),
             )
         elif user.role == "PLATFORM_ADMIN":
-            cur.execute("SELECT branch_id, chain_id, name, city FROM hotel_branches ORDER BY branch_id ASC")
+            cur.execute("SELECT branch_id, chain_id, name, city, property_type FROM hotel_branches ORDER BY branch_id ASC")
         else:
             cur.execute(
-                "SELECT branch_id, chain_id, name, city FROM hotel_branches WHERE branch_id = %s ORDER BY branch_id ASC",
+                "SELECT branch_id, chain_id, name, city, property_type FROM hotel_branches WHERE branch_id = %s ORDER BY branch_id ASC",
                 (user.branch_id or 1,),
             )
         branches = cur.fetchall()

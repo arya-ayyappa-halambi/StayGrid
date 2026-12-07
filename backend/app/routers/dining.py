@@ -35,7 +35,10 @@ class ReservationStatusUpdate(BaseModel):
 
 
 @router.get("/restaurants")
-def list_restaurants(city: Optional[str] = Query(default=None)):
+def list_restaurants(
+    q: Optional[str] = Query(default=None),
+    city: Optional[str] = Query(default=None),
+):
     with db_readonly() as cur:
         query = """
             SELECT r.restaurant_id, r.branch_id, r.name, r.cuisine_type,
@@ -53,6 +56,10 @@ def list_restaurants(city: Optional[str] = Query(default=None)):
               AND hb.property_type IN ('DINING_ONLY', 'STAY_AND_DINING')
         """
         params: list = ["%H:%i", "%H:%i"]
+        if q and q.strip():
+            like_q = f"%{q.strip().lower()}%"
+            query += " AND (LOWER(r.name) LIKE %s OR LOWER(r.cuisine_type) LIKE %s OR LOWER(hb.city) LIKE %s)"
+            params.extend([like_q, like_q, like_q])
         if city:
             query += " AND LOWER(hb.city) LIKE %s"
             params.append(f"%{city.strip().lower()}%")

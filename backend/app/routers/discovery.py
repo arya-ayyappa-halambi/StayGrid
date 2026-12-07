@@ -12,6 +12,7 @@ router = APIRouter(prefix="/api/discovery", tags=["discovery"])
 
 @router.get("/hotels")
 def search_hotels(
+    q: Optional[str] = Query(default=None),
     city: Optional[str] = Query(default=None),
     lat: Optional[float] = Query(default=None),
     lng: Optional[float] = Query(default=None),
@@ -61,6 +62,10 @@ def search_hotels(
         """
         params.append(min_stars)
 
+        if q and q.strip():
+            like_q = f"%{q.strip().lower()}%"
+            query += " AND (LOWER(hb.name) LIKE %s OR LOWER(hb.city) LIKE %s OR LOWER(hb.address) LIKE %s)"
+            params.extend([like_q, like_q, like_q])
         if city:
             query += " AND LOWER(hb.city) LIKE %s"
             params.append(f"%{city.strip().lower()}%")

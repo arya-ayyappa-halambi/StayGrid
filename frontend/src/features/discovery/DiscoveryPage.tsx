@@ -14,6 +14,7 @@ export function DiscoveryPage() {
   const { discoveryMode, setDiscoveryMode, openHotelDetail, openDiningDetail } = useUIStore();
 
   const [cities, setCities] = useState<string[]>([]);
+  const [searchQuery, setSearchQuery] = useState("");
   const [hotels, setHotels] = useState<HotelBranch[]>([]);
   const [restaurants, setRestaurants] = useState<RestaurantItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -31,6 +32,7 @@ export function DiscoveryPage() {
     try {
       if (discoveryMode === "stays") {
         const params = new URLSearchParams();
+        if (searchQuery.trim()) params.set("q", searchQuery.trim());
         if (city) params.set("city", city);
         if (lat !== null && lng !== null) {
           params.set("lat", String(lat));
@@ -42,6 +44,7 @@ export function DiscoveryPage() {
         setHotels(res.hotels);
       } else {
         const params = new URLSearchParams();
+        if (searchQuery.trim()) params.set("q", searchQuery.trim());
         if (city) params.set("city", city);
         const res = await apiRequest<{ restaurants: RestaurantItem[] }>(`/api/dining/restaurants?${params.toString()}`);
         setRestaurants(res.restaurants);
@@ -53,7 +56,7 @@ export function DiscoveryPage() {
 
   useEffect(() => {
     void fetchResults();
-  }, [discoveryMode, city, lat, lng, ecoOnly]);
+  }, [discoveryMode, city, lat, lng, ecoOnly, searchQuery]);
 
   const handleUseGPS = () => {
     if (!navigator.geolocation) {
@@ -149,8 +152,25 @@ export function DiscoveryPage() {
         </div>
 
         {/* Floating White Search Dock */}
-        <div className="mt-6 grid grid-cols-1 gap-3 rounded-2xl border border-[#E5E5E0] bg-white p-3.5 shadow-sm md:grid-cols-12">
-          <div className="flex items-center gap-2 rounded-xl border border-[#E5E5E0] bg-[#FBFBF9] px-3 py-2 md:col-span-4">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void fetchResults();
+          }}
+          className="mt-6 grid grid-cols-1 gap-3 rounded-2xl border border-[#E5E5E0] bg-white p-3.5 shadow-sm md:grid-cols-12"
+        >
+          <div className="flex items-center gap-2 rounded-xl border border-[#E5E5E0] bg-[#FBFBF9] px-3 py-2 md:col-span-3">
+            <Search className="h-4 w-4 shrink-0 text-[#52524E]" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={discoveryMode === "stays" ? "Search hotel or locality..." : "Search restaurant or cuisine..."}
+              className="w-full bg-transparent text-sm font-medium text-[#121212] placeholder:text-[#52524E] focus:outline-none"
+            />
+          </div>
+
+          <div className="flex items-center gap-2 rounded-xl border border-[#E5E5E0] bg-[#FBFBF9] px-3 py-2 md:col-span-2">
             <MapPin className="h-4 w-4 shrink-0 text-[#121212]" />
             <select
               value={city}
@@ -208,24 +228,23 @@ export function DiscoveryPage() {
           <button
             type="button"
             onClick={() => setEcoOnly(!ecoOnly)}
-            className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition md:col-span-2 ${
+            className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition md:col-span-1 ${
               ecoOnly
                 ? "border-[#15803D] bg-emerald-50 text-[#15803D]"
                 : "border-[#E5E5E0] text-[#52524E] hover:border-[#121212] hover:text-[#121212]"
             }`}
           >
             <Leaf className="h-3.5 w-3.5" />
-            Eco-Certified
+            Eco
           </button>
 
           <button
-            type="button"
-            onClick={() => void fetchResults()}
+            type="submit"
             className="flex items-center justify-center gap-1.5 rounded-xl bg-[#121212] px-4 py-2 text-xs font-semibold uppercase tracking-[0.08em] text-white hover:bg-[#1f1f1f] md:col-span-1"
           >
             <Search className="h-4 w-4" />
           </button>
-        </div>
+        </form>
         {gpsStatus && (
           <p className="mt-2 text-xs font-medium text-[#52524E]">{gpsStatus}</p>
         )}

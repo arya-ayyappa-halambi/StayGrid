@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   Banknote,
+  BarChart3,
   Building,
   CalendarDays,
   CheckCircle2,
@@ -15,6 +16,7 @@ import {
   UtensilsCrossed,
   X,
 } from "lucide-react";
+import { AnalyticsDashboardPage } from "../analytics/AnalyticsDashboardPage";
 import { DepartmentItem, ServiceTask, StaffMember, TimelineBooking, TimelineRoom } from "../../shared/contracts";
 import { apiRequest } from "../../shared/lib/apiClient";
 import { formatINR } from "../../shared/lib/currency";
@@ -112,10 +114,13 @@ export function ErpDashboardPage({
   const canViewDepts = isHR;
   const canViewTasks = isManagerOrAdmin || isDeptHead || role === "STAFF";
   const canViewLedger = isFrontDesk || isManagerOrAdmin;
+  const canViewAnalytics = isManagerOrAdmin;
   const canViewPayroll = isHR;
   const canManagePricing = isManagerOrAdmin;
 
-  const defaultTab = canViewTimeline
+  const defaultTab = canViewAnalytics
+    ? "analytics"
+    : canViewTimeline
     ? "timeline"
     : canViewDepts
     ? "departments"
@@ -128,7 +133,9 @@ export function ErpDashboardPage({
     onBranchChange?.(id);
   };
   const [branches, setBranches] = useState<BranchOption[]>([]);
-  const [subTab, setSubTab] = useState<"timeline" | "departments" | "tasks" | "ledger" | "payroll" | "pricing" | "hostdesk">(defaultTab);
+  const [subTab, setSubTab] = useState<
+    "analytics" | "timeline" | "departments" | "staff" | "tasks" | "ledger" | "payroll" | "pricing" | "hostdesk"
+  >(defaultTab);
   const [hostDeskRest, setHostDeskRest] = useState<{ restaurant_id: number; name: string; cuisine_type: string } | null>(null);
   const [hostDeskList, setHostDeskList] = useState<HostDeskReservation[]>([]);
   const [branchRoomTypes, setBranchRoomTypes] = useState<Array<{ room_type_id: number; type_name: string; base_price_inr: number; total_rooms: number }>>([]);
@@ -370,6 +377,16 @@ export function ErpDashboardPage({
 
       {/* Role-Gated Sub-navigation */}
       <div className="flex flex-wrap gap-2 border-b border-[#E5E5E0] pb-2">
+        {canViewAnalytics && (
+          <button
+            onClick={() => setSubTab("analytics")}
+            className={`flex items-center gap-1.5 px-4 py-2 text-xs font-semibold uppercase tracking-[0.06em] ${
+              subTab === "analytics" ? "bg-[#121212] text-white" : "text-[#52524E] hover:text-[#121212]"
+            }`}
+          >
+            <BarChart3 className="h-4 w-4" /> Analytics &amp; Forecasts
+          </button>
+        )}
         {canViewTimeline && (
           <button
             onClick={() => setSubTab("timeline")}
@@ -381,14 +398,24 @@ export function ErpDashboardPage({
           </button>
         )}
         {canViewDepts && (
-          <button
-            onClick={() => setSubTab("departments")}
-            className={`flex items-center gap-1.5 px-4 py-2 text-xs font-semibold uppercase tracking-[0.06em] ${
-              subTab === "departments" ? "bg-[#121212] text-white" : "text-[#52524E] hover:text-[#121212]"
-            }`}
-          >
-            <Users className="h-4 w-4" /> Departments &amp; Staff
-          </button>
+          <>
+            <button
+              onClick={() => setSubTab("departments")}
+              className={`flex items-center gap-1.5 px-4 py-2 text-xs font-semibold uppercase tracking-[0.06em] ${
+                subTab === "departments" ? "bg-[#121212] text-white" : "text-[#52524E] hover:text-[#121212]"
+              }`}
+            >
+              <Building className="h-4 w-4" /> Departments
+            </button>
+            <button
+              onClick={() => setSubTab("staff")}
+              className={`flex items-center gap-1.5 px-4 py-2 text-xs font-semibold uppercase tracking-[0.06em] ${
+                subTab === "staff" ? "bg-[#121212] text-white" : "text-[#52524E] hover:text-[#121212]"
+              }`}
+            >
+              <Users className="h-4 w-4" /> Staff Roster ({staff.length})
+            </button>
+          </>
         )}
         {canViewTasks && (
           <button
@@ -441,6 +468,12 @@ export function ErpDashboardPage({
           </button>
         )}
       </div>
+
+      {subTab === "analytics" && canViewAnalytics && (
+        <div className="-mx-4 sm:-mx-6">
+          <AnalyticsDashboardPage branchId={branchId} />
+        </div>
+      )}
 
       {subTab === "timeline" && canViewTimeline && (
         <div className="overflow-hidden border border-[#E5E5E0] bg-white">
@@ -526,9 +559,17 @@ export function ErpDashboardPage({
       )}
 
       {subTab === "departments" && canViewDepts && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <div className="space-y-3 lg:col-span-5">
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold uppercase tracking-[0.08em] text-[#121212]">Branch Departments</h2>
+            <button
+              onClick={() => setSubTab("staff")}
+              className="border border-[#E5E5E0] bg-white px-3 py-1.5 text-xs font-semibold text-[#121212] hover:bg-[#FBFBF9]"
+            >
+              Manage Staff Roster →
+            </button>
+          </div>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
             {departments.map((d) => (
               <div key={d.dept_id} className="border border-[#E5E5E0] bg-white p-4">
                 <div className="flex items-center justify-between">
@@ -543,85 +584,87 @@ export function ErpDashboardPage({
               </div>
             ))}
           </div>
+        </div>
+      )}
 
-          <div className="lg:col-span-7">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-bold uppercase tracking-[0.08em] text-[#121212]">Staff Roster</h2>
-              <div className="flex items-center gap-3">
-                <label className="flex items-center gap-1.5 text-xs text-[#52524E]">
-                  <input
-                    type="checkbox"
-                    checked={showTerminated}
-                    onChange={(e) => setShowTerminated(e.target.checked)}
-                  />
-                  Show Terminated
-                </label>
-                {isHR && (
-                  <button
-                    onClick={() => setHireOpen(true)}
-                    className="flex items-center gap-1.5 bg-[#121212] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1f1f1f]"
-                  >
-                    <PlusCircle className="h-3.5 w-3.5" /> Hire Employee
-                  </button>
-                )}
-              </div>
+      {subTab === "staff" && canViewDepts && (
+        <div>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-bold uppercase tracking-[0.08em] text-[#121212]">Staff Roster &amp; Hiring</h2>
+            <div className="flex items-center gap-3">
+              <label className="flex items-center gap-1.5 text-xs text-[#52524E]">
+                <input
+                  type="checkbox"
+                  checked={showTerminated}
+                  onChange={(e) => setShowTerminated(e.target.checked)}
+                />
+                Show Terminated
+              </label>
+              {isHR && (
+                <button
+                  onClick={() => setHireOpen(true)}
+                  className="flex items-center gap-1.5 bg-[#121212] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1f1f1f]"
+                >
+                  <PlusCircle className="h-3.5 w-3.5" /> Hire Employee
+                </button>
+              )}
             </div>
-            <div className="overflow-hidden border border-[#E5E5E0] bg-white">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-[#FBFBF9] text-[#52524E]">
-                  <tr>
-                    <th className="px-4 py-2.5 font-semibold">Name</th>
-                    <th className="px-4 py-2.5 font-semibold">Department</th>
-                    <th className="px-4 py-2.5 font-semibold">Role</th>
-                    <th className="px-4 py-2.5 font-semibold">Status</th>
-                    {isHR && <th className="px-4 py-2.5 font-semibold">Action</th>}
+          </div>
+          <div className="overflow-hidden border border-[#E5E5E0] bg-white">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[#FBFBF9] text-[#52524E]">
+                <tr>
+                  <th className="px-4 py-2.5 font-semibold">Name</th>
+                  <th className="px-4 py-2.5 font-semibold">Department</th>
+                  <th className="px-4 py-2.5 font-semibold">Role</th>
+                  <th className="px-4 py-2.5 font-semibold">Status</th>
+                  {isHR && <th className="px-4 py-2.5 font-semibold">Action</th>}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E5E5E0]">
+                {staff.map((s) => (
+                  <tr key={s.staff_id}>
+                    <td className="px-4 py-2.5 font-semibold text-[#121212]">
+                      {s.full_name}
+                      <span className="block text-[10px] font-normal text-[#52524E]">{s.email}</span>
+                    </td>
+                    <td className="px-4 py-2.5 text-[#52524E]">{s.dept_name}</td>
+                    <td className="px-4 py-2.5">
+                      <span className="border border-[#E5E5E0] bg-[#FBFBF9] px-2 py-0.5 text-[10px] font-bold">
+                        {s.role}
+                      </span>
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <span
+                        className={`px-2 py-0.5 text-[10px] font-bold ${
+                          s.employment_status === "TERMINATED"
+                            ? "bg-red-50 text-red-700"
+                            : "bg-emerald-50 text-[#15803D]"
+                        }`}
+                      >
+                        {s.employment_status ?? "ACTIVE"}
+                      </span>
+                    </td>
+                    {isHR && (
+                      <td className="px-4 py-2.5">
+                        {s.employment_status !== "TERMINATED" &&
+                          (isPlatformAdmin ||
+                            (isChainAdmin && !["CHAIN_ADMIN", "PLATFORM_ADMIN"].includes(s.role)) ||
+                            (isBranchManager && !["BRANCH_MANAGER", "CHAIN_ADMIN", "PLATFORM_ADMIN"].includes(s.role)) ||
+                            (isDeptHead && ["STAFF", "FRONT_DESK"].includes(s.role))) && (
+                            <button
+                              onClick={() => void handleTerminateStaff(s.staff_id, s.full_name)}
+                              className="flex items-center gap-1 border border-red-200 bg-red-50 px-2 py-1 text-[10px] font-semibold text-red-700 hover:bg-red-100"
+                            >
+                              <UserMinus className="h-3 w-3" /> Terminate
+                            </button>
+                          )}
+                      </td>
+                    )}
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-[#E5E5E0]">
-                  {staff.map((s) => (
-                    <tr key={s.staff_id}>
-                      <td className="px-4 py-2.5 font-semibold text-[#121212]">
-                        {s.full_name}
-                        <span className="block text-[10px] font-normal text-[#52524E]">{s.email}</span>
-                      </td>
-                      <td className="px-4 py-2.5 text-[#52524E]">{s.dept_name}</td>
-                      <td className="px-4 py-2.5">
-                        <span className="border border-[#E5E5E0] bg-[#FBFBF9] px-2 py-0.5 text-[10px] font-bold">
-                          {s.role}
-                        </span>
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <span
-                          className={`px-2 py-0.5 text-[10px] font-bold ${
-                            s.employment_status === "TERMINATED"
-                              ? "bg-red-50 text-red-700"
-                              : "bg-emerald-50 text-[#15803D]"
-                          }`}
-                        >
-                          {s.employment_status ?? "ACTIVE"}
-                        </span>
-                      </td>
-                      {isHR && (
-                        <td className="px-4 py-2.5">
-                          {s.employment_status !== "TERMINATED" &&
-                            (isPlatformAdmin ||
-                              (isChainAdmin && !["CHAIN_ADMIN", "PLATFORM_ADMIN"].includes(s.role)) ||
-                              (isBranchManager && !["BRANCH_MANAGER", "CHAIN_ADMIN", "PLATFORM_ADMIN"].includes(s.role)) ||
-                              (isDeptHead && ["STAFF", "FRONT_DESK"].includes(s.role))) && (
-                              <button
-                                onClick={() => void handleTerminateStaff(s.staff_id, s.full_name)}
-                                className="flex items-center gap-1 border border-red-200 bg-red-50 px-2 py-1 text-[10px] font-semibold text-red-700 hover:bg-red-100"
-                              >
-                                <UserMinus className="h-3 w-3" /> Terminate
-                              </button>
-                            )}
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
       )}

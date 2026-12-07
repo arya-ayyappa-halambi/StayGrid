@@ -47,16 +47,10 @@ function ErpPortalGuard() {
       </main>
     );
   }
-  const isManagerOrAdmin = user.role === "BRANCH_MANAGER" || user.role === "CHAIN_ADMIN";
   const activeBranchId = user.role === "CHAIN_ADMIN" ? erpBranchId : (user.branch_id ?? 1);
   return (
     <main className="pb-12">
       <ErpDashboardPage selectedBranchId={activeBranchId} onBranchChange={setErpBranchId} />
-      {isManagerOrAdmin && (
-        <div className="mt-8 border-t border-[#e5e5e5] pt-8">
-          <AnalyticsDashboardPage branchId={activeBranchId} />
-        </div>
-      )}
     </main>
   );
 }

@@ -223,6 +223,7 @@ def get_sustainability_metrics(
             SELECT hb.branch_id, hb.name AS branch_name, hb.city, hb.eco_certified,
                    COUNT(b.booking_id) AS total_bookings,
                    SUM(CASE WHEN b.eco_stay_opted THEN 1 ELSE 0 END) AS eco_bookings,
+                   COALESCE(SUM(CASE WHEN b.eco_stay_opted THEN DATEDIFF(b.check_out_date, b.check_in_date) ELSE 0 END), 0) AS eco_nights,
                    COALESCE(SUM(CASE WHEN b.eco_stay_opted THEN DATEDIFF(b.check_out_date, b.check_in_date) * 140 ELSE 0 END), 0) AS water_saved_liters,
                    COALESCE(SUM(CASE WHEN b.eco_stay_opted THEN DATEDIFF(b.check_out_date, b.check_in_date) * 8.5 ELSE 0 END), 0) AS energy_saved_kwh,
                    COALESCE(SUM(CASE WHEN b.eco_stay_opted THEN DATEDIFF(b.check_out_date, b.check_in_date) * 1.2 ELSE 0 END), 0) AS food_waste_reduced_kg
@@ -238,21 +239,70 @@ def get_sustainability_metrics(
         for b in branches:
             b["eco_certified"] = bool(b["eco_certified"])
             b["eco_bookings"] = int(b["eco_bookings"] or 0)
+            b["eco_nights"] = int(b["eco_nights"] or 0)
             b["total_bookings"] = int(b["total_bookings"] or 0)
             b["water_saved_liters"] = float(b["water_saved_liters"])
             b["energy_saved_kwh"] = float(b["energy_saved_kwh"])
             b["food_waste_reduced_kg"] = float(b["food_waste_reduced_kg"])
 
+        eco_where = f"AND {where_sql.replace('WHERE ', '')}" if where_sql else ""
+        cur.execute(
+            f"""
+            SELECT b.booking_id,
+                   CONCAT('SG-', YEAR(b.check_in_date), '-', LPAD(b.booking_id, 6, '0')) AS booking_code,
+                   g.full_name AS guest_name,
+                   hb.name AS branch_name,
+                   hb.city,
+                   DATE_FORMAT(b.check_in_date, '%%Y-%%m-%%d') AS check_in_date,
+                   DATE_FORMAT(b.check_out_date, '%%Y-%%m-%%d') AS check_out_date,
+                   DATEDIFF(b.check_out_date, b.check_in_date) AS nights,
+                   DATEDIFF(b.check_out_date, b.check_in_date) * 140 AS water_saved_liters,
+                   ROUND(DATEDIFF(b.check_out_date, b.check_in_date) * 8.5, 1) AS energy_saved_kwh,
+                   ROUND(DATEDIFF(b.check_out_date, b.check_in_date) * 1.2, 1) AS food_waste_reduced_kg,
+                   b.status
+            FROM bookings b
+            JOIN guests g ON b.guest_id = g.guest_id
+            JOIN hotel_branches hb ON b.branch_id = hb.branch_id
+            WHERE b.status != 'CANCELLED'
+              AND b.eco_stay_opted = 1
+              {eco_where}
+            ORDER BY b.booking_id DESC
+            LIMIT 25
+            """,
+            params,
+        )
+        recent_eco_bookings = cur.fetchall()
+        for r in recent_eco_bookings:
+            r["nights"] = int(r["nights"] or 0)
+            r["water_saved_liters"] = float(r["water_saved_liters"] or 0)
+            r["energy_saved_kwh"] = float(r["energy_saved_kwh"] or 0)
+            r["food_waste_reduced_kg"] = float(r["food_waste_reduced_kg"] or 0)
+
+    total_eco_bookings = sum(b["eco_bookings"] for b in branches)
+    total_all_bookings = sum(b["total_bookings"] for b in branches)
+    total_eco_nights = sum(b["eco_nights"] for b in branches)
     totals = {
         "water_saved_liters": round(sum(b["water_saved_liters"] for b in branches), 1),
         "energy_saved_kwh": round(sum(b["energy_saved_kwh"] for b in branches), 1),
         "food_waste_reduced_kg": round(sum(b["food_waste_reduced_kg"] for b in branches), 1),
+        "eco_bookings": total_eco_bookings,
+        "total_bookings": total_all_bookings,
+        "eco_nights": total_eco_nights,
         "eco_adoption_pct": round(
-            (sum(b["eco_bookings"] for b in branches) * 100.0) / max(1, sum(b["total_bookings"] for b in branches)),
+            (total_eco_bookings * 100.0) / max(1, total_all_bookings),
             1,
-        ) if sum(b["total_bookings"] for b in branches) > 0 else 0.0,
+        ) if total_all_bookings > 0 else 0.0,
     }
-    return {"totals": totals, "branches": branches}
+    return {
+        "totals": totals,
+        "methodology": {
+            "water_per_eco_night_l": 140,
+            "energy_per_eco_night_kwh": 8.5,
+            "food_waste_per_eco_night_kg": 1.2,
+        },
+        "branches": branches,
+        "recent_eco_bookings": recent_eco_bookings,
+    }
 
 
 @router.get("/forecast")

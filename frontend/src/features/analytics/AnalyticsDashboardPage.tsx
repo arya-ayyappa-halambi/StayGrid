@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Code2, Database, Droplets, Leaf, TrendingUp, X, Zap } from "lucide-react";
+import { ChevronDown, ChevronUp, Code2, Database, Droplets, Leaf, TrendingUp, X, Zap } from "lucide-react";
 import {
   Area,
   AreaChart,
@@ -16,14 +16,38 @@ import { apiRequest } from "../../shared/lib/apiClient";
 import { formatINR } from "../../shared/lib/currency";
 import { useAuthStore } from "../../shared/stores/authStore";
 
+interface EcoBookingTrace {
+  booking_id: number;
+  booking_code: string;
+  guest_name: string;
+  branch_name: string;
+  city: string;
+  check_in_date: string;
+  check_out_date: string;
+  nights: number;
+  water_saved_liters: number;
+  energy_saved_kwh: number;
+  food_waste_reduced_kg: number;
+  status: string;
+}
+
 interface SustainabilityResponse {
   totals: {
     water_saved_liters: number;
     energy_saved_kwh: number;
     food_waste_reduced_kg: number;
     eco_adoption_pct: number;
+    eco_bookings?: number;
+    total_bookings?: number;
+    eco_nights?: number;
+  };
+  methodology?: {
+    water_per_eco_night_l: number;
+    energy_per_eco_night_kwh: number;
+    food_waste_per_eco_night_kg: number;
   };
   branches: SustainabilityBranch[];
+  recent_eco_bookings?: EcoBookingTrace[];
 }
 
 export function AnalyticsDashboardPage({ branchId }: { branchId?: number }) {
@@ -33,6 +57,7 @@ export function AnalyticsDashboardPage({ branchId }: { branchId?: number }) {
   const [forecast, setForecast] = useState<(ForecastResponse & { status?: string; recorded_bookings?: number; required_minimum?: number }) | null>(null);
   const [selectedSql, setSelectedSql] = useState<RubricInsight | null>(null);
   const [appliedMsg, setAppliedMsg] = useState<string | null>(null);
+  const [showEcoTrace, setShowEcoTrace] = useState(false);
 
   const handleApplyPricing = async () => {
     if (!forecast) return;
@@ -147,9 +172,19 @@ export function AnalyticsDashboardPage({ branchId }: { branchId?: number }) {
       {/* Sustainability Impact */}
       {sustainability && (
         <section className="space-y-4">
-          <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900">
-            <Leaf className="h-5 w-5 text-emerald-600" /> Sustainability & Eco-Stay Impact
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900">
+              <Leaf className="h-5 w-5 text-emerald-600" /> Sustainability & Eco-Stay Impact
+            </h2>
+            <button
+              type="button"
+              onClick={() => setShowEcoTrace((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              {showEcoTrace ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+              {showEcoTrace ? "Hide Eco Audit Trail" : "Trace Real Eco Bookings"}
+            </button>
+          </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
             <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4">
               <div className="flex items-center gap-2 text-xs font-semibold text-emerald-800">
@@ -157,6 +192,10 @@ export function AnalyticsDashboardPage({ branchId }: { branchId?: number }) {
               </div>
               <p className="mt-1 text-2xl font-bold text-emerald-900">
                 {sustainability.totals.water_saved_liters.toLocaleString("en-IN")} L
+              </p>
+              <p className="mt-1 text-[11px] text-emerald-700">
+                {(sustainability.totals.eco_nights ?? 0).toLocaleString("en-IN")} eco nights ×{" "}
+                {sustainability.methodology?.water_per_eco_night_l ?? 140} L/night
               </p>
             </div>
             <div className="rounded-2xl border border-amber-200 bg-amber-50/50 p-4">
@@ -166,6 +205,10 @@ export function AnalyticsDashboardPage({ branchId }: { branchId?: number }) {
               <p className="mt-1 text-2xl font-bold text-amber-900">
                 {sustainability.totals.energy_saved_kwh.toLocaleString("en-IN")} kWh
               </p>
+              <p className="mt-1 text-[11px] text-amber-700">
+                {(sustainability.totals.eco_nights ?? 0).toLocaleString("en-IN")} eco nights ×{" "}
+                {sustainability.methodology?.energy_per_eco_night_kwh ?? 8.5} kWh/night
+              </p>
             </div>
             <div className="rounded-2xl border border-blue-200 bg-blue-50/50 p-4">
               <div className="flex items-center gap-2 text-xs font-semibold text-blue-800">
@@ -174,12 +217,81 @@ export function AnalyticsDashboardPage({ branchId }: { branchId?: number }) {
               <p className="mt-1 text-2xl font-bold text-blue-900">
                 {sustainability.totals.food_waste_reduced_kg.toLocaleString("en-IN")} kg
               </p>
+              <p className="mt-1 text-[11px] text-blue-700">
+                {(sustainability.totals.eco_nights ?? 0).toLocaleString("en-IN")} eco nights ×{" "}
+                {sustainability.methodology?.food_waste_per_eco_night_kg ?? 1.2} kg/night
+              </p>
             </div>
             <div className="rounded-2xl border border-slate-200 bg-white p-4">
               <p className="text-xs font-semibold text-slate-600">Eco-Stay Adoption</p>
               <p className="mt-1 text-2xl font-bold text-slate-900">{sustainability.totals.eco_adoption_pct}%</p>
+              <p className="mt-1 text-[11px] text-slate-500">
+                {(sustainability.totals.eco_bookings ?? 0).toLocaleString("en-IN")} of{" "}
+                {(sustainability.totals.total_bookings ?? 0).toLocaleString("en-IN")} active bookings
+              </p>
             </div>
           </div>
+
+          {showEcoTrace && (
+            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+              <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-2.5">
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                  Live MySQL Audit Trail — Latest Eco-Opted Bookings
+                </span>
+                <span className="text-[11px] text-slate-500">
+                  Computed directly from non-cancelled bookings (`eco_stay_opted = 1`)
+                </span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 text-slate-600">
+                    <tr>
+                      <th className="px-4 py-2 font-semibold">Booking</th>
+                      <th className="px-4 py-2 font-semibold">Guest</th>
+                      <th className="px-4 py-2 font-semibold">Branch</th>
+                      <th className="px-4 py-2 font-semibold">Dates</th>
+                      <th className="px-4 py-2 font-semibold">Eco Nights</th>
+                      <th className="px-4 py-2 font-semibold">Water (L)</th>
+                      <th className="px-4 py-2 font-semibold">Energy (kWh)</th>
+                      <th className="px-4 py-2 font-semibold">Food Saved (kg)</th>
+                      <th className="px-4 py-2 font-semibold">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {(sustainability.recent_eco_bookings ?? []).length === 0 ? (
+                      <tr>
+                        <td colSpan={9} className="px-4 py-4 text-center text-slate-500">
+                          No eco-opted bookings recorded for this scope yet.
+                        </td>
+                      </tr>
+                    ) : (
+                      (sustainability.recent_eco_bookings ?? []).map((row) => (
+                        <tr key={row.booking_id} className="hover:bg-slate-50">
+                          <td className="px-4 py-2 font-mono font-semibold text-slate-900">{row.booking_code}</td>
+                          <td className="px-4 py-2 text-slate-700">{row.guest_name}</td>
+                          <td className="px-4 py-2 text-slate-600">
+                            {row.branch_name} ({row.city})
+                          </td>
+                          <td className="px-4 py-2 text-slate-600">
+                            {row.check_in_date} → {row.check_out_date}
+                          </td>
+                          <td className="px-4 py-2 font-semibold text-slate-900">{row.nights}</td>
+                          <td className="px-4 py-2 text-emerald-700">{row.water_saved_liters.toLocaleString("en-IN")}</td>
+                          <td className="px-4 py-2 text-amber-700">{row.energy_saved_kwh.toLocaleString("en-IN")}</td>
+                          <td className="px-4 py-2 text-blue-700">{row.food_waste_reduced_kg.toLocaleString("en-IN")}</td>
+                          <td className="px-4 py-2">
+                            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                              {row.status}
+                            </span>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
 
           <div className="h-64 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <ResponsiveContainer width="100%" height="100%">

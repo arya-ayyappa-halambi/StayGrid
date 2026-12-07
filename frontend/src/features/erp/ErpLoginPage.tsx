@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Building2, ChevronDown, ChevronUp, ShieldCheck } from "lucide-react";
+import { Building2, CalendarDays, ChevronDown, ChevronUp, ShieldCheck, TrendingUp } from "lucide-react";
 import { useAuthStore } from "../../shared/stores/authStore";
 
 const DEMO_STAFF = [
@@ -31,21 +31,50 @@ export function ErpLoginPage() {
 
   return (
     <div className="grid min-h-[calc(100vh-61px)] grid-cols-1 lg:grid-cols-2">
-      {/* Left Editorial Panel */}
-      <div className="hidden flex-col justify-between bg-[#121212] p-12 text-white lg:flex">
-        <div>
-          <span className="inline-flex items-center gap-2 border border-white/20 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.1em]">
+      {/* Left Editorial Panel with Hospitality Backdrop & ERP Pillars */}
+      <div className="relative hidden flex-col justify-between overflow-hidden bg-[#121212] p-12 text-white lg:flex">
+        <img
+          src="https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=1400&q=80"
+          alt="StayGrid Luxury Operations"
+          className="absolute inset-0 h-full w-full object-cover opacity-25"
+        />
+        <div className="relative z-10">
+          <span className="inline-flex items-center gap-2 border border-white/25 bg-black/40 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.1em] backdrop-blur">
             <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-            StayGrid Partner & Staff Portal
+            StayGrid Partner &amp; Staff Portal
           </span>
           <h1 className="mt-8 text-4xl font-light leading-tight tracking-tight">
             Multi-Branch Hotel Operations, Unified in Real Time.
           </h1>
-          <p className="mt-4 max-w-md text-sm text-neutral-400">
-            Access Front Desk Gantt timelines, Housekeeping & F&B task queues, Branch pricing, and Scikit-Learn 90-day occupancy forecasts.
+          <p className="mt-3 max-w-md text-sm text-neutral-300">
+            Role-scoped ERP workspace backed by MySQL 8.0 ACID transactions, triggers, and live analytics.
           </p>
+
+          <div className="mt-8 space-y-4 border-t border-white/15 pt-6">
+            <div className="flex items-start gap-3">
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+              <div>
+                <p className="text-xs font-bold uppercase tracking-[0.08em]">6-Tier RBAC &amp; Separation of Duties</p>
+                <p className="text-xs text-neutral-400">Platform HQ, Chain Owners, Branch Managers, HR Dept Heads, Front Desk &amp; Staff.</p>
+              </div>
+            </div>
+            <div className="flex items-start gap-3">
+              <CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+              <div>
+                <p className="text-xs font-bold uppercase tracking-[0.08em]">Front Desk Timeline &amp; Cash Register</p>
+                <p className="text-xs text-neutral-400">Walk-in bookings, trigger-synced Check-In/Out, and 80% balance settlements.</p>
+              </div>
+            </div>
+            <div className="flex items-start gap-3">
+              <TrendingUp className="mt-0.5 h-4 w-4 shrink-0 text-sky-300" />
+              <div>
+                <p className="text-xs font-bold uppercase tracking-[0.08em]">HR, 3NF Payroll &amp; Scikit-Learn ML</p>
+                <p className="text-xs text-neutral-400">Hire/terminate staff, disburse payroll, and apply 90-day occupancy pricing.</p>
+              </div>
+            </div>
+          </div>
         </div>
-        <div className="border-t border-white/15 pt-6 text-xs text-neutral-400">
+        <div className="relative z-10 border-t border-white/15 pt-6 text-xs text-neutral-300">
           New property joining StayGrid?{" "}
           <Link to="/partner/register" className="font-semibold text-white underline">
             Register your hotel branch →
@@ -76,7 +105,7 @@ export function ErpLoginPage() {
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="management.1@staygrid.in"
+                placeholder="admin@staygrid.in"
                 className="mt-1 w-full border border-[#e5e5e5] bg-[#FBFBF9] px-3 py-2.5 text-sm text-[#121212] focus:border-[#121212] focus:outline-none"
               />
             </div>

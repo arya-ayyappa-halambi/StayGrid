@@ -59,7 +59,7 @@ HAVING lifetime_spend_inr > (
         SELECT SUM(i2.grand_total_inr) AS guest_total
         FROM bookings b2
         JOIN invoices i2 ON b2.booking_id = i2.booking_id
-        WHERE b2.status != 'CANCELLED'
+        WHERE b2.status != 'CANCELLED' {and_branch_sub}
         GROUP BY b2.guest_id
     ) sub
 )
@@ -113,13 +113,13 @@ def get_rubric_insights(
     with db_readonly() as cur:
         if scoped_branch is not None:
             q1 = SQL_REVENUE_BY_BRANCH.format(branch_filter="WHERE hb.branch_id = %s")
-            q2 = SQL_HIGH_VALUE_GUESTS.format(and_branch="AND b.branch_id = %s")
+            q2 = SQL_HIGH_VALUE_GUESTS.format(and_branch="AND b.branch_id = %s", and_branch_sub="AND b2.branch_id = %s")
             q3 = SQL_ROOM_UTILIZATION.format(branch_filter="WHERE rt.branch_id = %s")
             q4 = SQL_DINING_PEAK_SLOTS.format(and_branch="AND rest.branch_id = %s")
             q5 = SQL_PAYROLL_VS_REVENUE.format(branch_filter="WHERE branch_id = %s")
             cur.execute(q1, (scoped_branch,))
             revenue_by_branch = cur.fetchall()
-            cur.execute(q2, (scoped_branch,))
+            cur.execute(q2, (scoped_branch, scoped_branch))
             high_value_guests = cur.fetchall()
             cur.execute(q3, (scoped_branch,))
             room_utilization = cur.fetchall()
@@ -129,13 +129,16 @@ def get_rubric_insights(
             payroll_vs_revenue = cur.fetchall()
         elif chain_scope is not None:
             q1 = SQL_REVENUE_BY_BRANCH.format(branch_filter="WHERE hb.chain_id = %s")
-            q2 = SQL_HIGH_VALUE_GUESTS.format(and_branch="AND b.branch_id IN (SELECT branch_id FROM hotel_branches WHERE chain_id = %s)")
+            q2 = SQL_HIGH_VALUE_GUESTS.format(
+                and_branch="AND b.branch_id IN (SELECT branch_id FROM hotel_branches WHERE chain_id = %s)",
+                and_branch_sub="AND b2.branch_id IN (SELECT branch_id FROM hotel_branches WHERE chain_id = %s)",
+            )
             q3 = SQL_ROOM_UTILIZATION.format(branch_filter="WHERE rt.branch_id IN (SELECT branch_id FROM hotel_branches WHERE chain_id = %s)")
             q4 = SQL_DINING_PEAK_SLOTS.format(and_branch="AND rest.branch_id IN (SELECT branch_id FROM hotel_branches WHERE chain_id = %s)")
             q5 = SQL_PAYROLL_VS_REVENUE.format(branch_filter="WHERE branch_id IN (SELECT branch_id FROM hotel_branches WHERE chain_id = %s)")
             cur.execute(q1, (chain_scope,))
             revenue_by_branch = cur.fetchall()
-            cur.execute(q2, (chain_scope,))
+            cur.execute(q2, (chain_scope, chain_scope))
             high_value_guests = cur.fetchall()
             cur.execute(q3, (chain_scope,))
             room_utilization = cur.fetchall()
@@ -145,7 +148,7 @@ def get_rubric_insights(
             payroll_vs_revenue = cur.fetchall()
         else:
             q1 = SQL_REVENUE_BY_BRANCH.format(branch_filter="")
-            q2 = SQL_HIGH_VALUE_GUESTS.format(and_branch="")
+            q2 = SQL_HIGH_VALUE_GUESTS.format(and_branch="", and_branch_sub="")
             q3 = SQL_ROOM_UTILIZATION.format(branch_filter="")
             q4 = SQL_DINING_PEAK_SLOTS.format(and_branch="")
             q5 = SQL_PAYROLL_VS_REVENUE.format(branch_filter="")

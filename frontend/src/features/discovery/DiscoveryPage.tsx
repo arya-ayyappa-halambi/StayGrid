@@ -92,12 +92,12 @@ export function DiscoveryPage() {
           ecoCertified: false,
         }));
 
-  const recommendedHotels = hotels.slice(0, 3);
+  const recommendedHotels = hotels.slice(0, 4);
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+    <div className="mx-auto w-full max-w-[1440px] px-4 py-5 sm:px-8">
       {/* Editorial Hero & Floating Search Dock */}
-      <section className="mb-10">
+      <section className="mb-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#52524E]">
@@ -243,14 +243,14 @@ export function DiscoveryPage() {
         <>
           {/* Recommended For You Rail */}
           {discoveryMode === "stays" && recommendedHotels.length > 0 && (
-            <section className="mb-10">
-              <div className="mb-4 flex items-center gap-2">
+            <section className="mb-7">
+              <div className="mb-3 flex items-center gap-2">
                 <Sparkles className="h-4 w-4 text-[#15803D]" />
                 <h2 className="text-xs font-bold uppercase tracking-[0.12em] text-[#121212]">
                   Recommended For You
                 </h2>
               </div>
-              <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 {recommendedHotels.map((h) => (
                   <div
                     key={`rec-${h.branch_id}`}
@@ -306,7 +306,7 @@ export function DiscoveryPage() {
                 Querying live MySQL inventory...
               </div>
             ) : discoveryMode === "stays" ? (
-              <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {hotels.map((hotel) => (
                   <div
                     key={hotel.branch_id}
@@ -367,7 +367,7 @@ export function DiscoveryPage() {
                 ))}
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {restaurants.map((rest) => (
                   <div
                     key={rest.restaurant_id}

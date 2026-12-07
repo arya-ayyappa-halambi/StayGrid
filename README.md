@@ -264,6 +264,57 @@ erDiagram
 
 ## 3. Normalization & Relational Schema (Up to 3NF) *(Rubric: 3 Marks)*
 
+### Relational Schema Diagram (Primary Keys & Foreign Key Pointers)
+
+```mermaid
+flowchart LR
+    HC["<b>hotel_chains</b><br/><u>chain_id</u> (PK)<br/>name (UK), hq_city, pledge"]
+    HB["<b>hotel_branches</b><br/><u>branch_id</u> (PK)<br/><i>chain_id</i> (FK), name, city, state,<br/>lat, lng, star_rating, eco_certified, is_active"]
+    DEPT["<b>departments</b><br/><u>dept_id</u> (PK)<br/><i>branch_id</i> (FK), name, dept_type (UK), budget"]
+    STAFF["<b>staff</b><br/><u>staff_id</u> (PK)<br/><i>chain_id</i> (FK), <i>branch_id</i> (FK), <i>dept_id</i> (FK),<br/>email (UK), role, employment_status, salary"]
+    RT["<b>room_types</b><br/><u>room_type_id</u> (PK)<br/><i>branch_id</i> (FK), type_name (UK), base_price, max_occ"]
+    RM["<b>rooms</b><br/><u>room_id</u> (PK)<br/><i>branch_id</i> (FK), <i>room_type_id</i> (FK), room_number (UK), status"]
+    G["<b>guests</b><br/><u>guest_id</u> (PK)<br/>full_name, email (UK), phone, loyalty_tier"]
+    BK["<b>bookings</b><br/><u>booking_id</u> (PK)<br/><i>guest_id</i> (FK), <i>branch_id</i> (FK), <i>room_id</i> (FK),<br/><i>booked_by_staff_id</i> (FK), check_in, check_out, channel, status"]
+    INV["<b>invoices</b><br/><u>invoice_id</u> (PK)<br/><i>booking_id</i> (FK, UK), subtotal, eco_disc,<br/>loyalty_disc, tax, grand_total, adv_paid, bal_due, fee, refund, status"]
+    PAY["<b>payments</b><br/><u>payment_id</u> (PK)<br/><i>invoice_id</i> (FK), <i>booking_id</i> (FK), <i>recorded_by_staff_id</i> (FK),<br/>amount, method, tx_type, paid_at"]
+    REST["<b>restaurants</b><br/><u>restaurant_id</u> (PK)<br/><i>branch_id</i> (FK), name, cuisine, cost_for_two, capacity"]
+    TBL["<b>restaurant_tables</b><br/><u>table_id</u> (PK)<br/><i>restaurant_id</i> (FK), table_number (UK), capacity, zone"]
+    TR["<b>table_reservations</b><br/><u>reservation_id</u> (PK)<br/><i>restaurant_id</i> (FK), <i>table_id</i> (FK), <i>guest_id</i> (FK),<br/>res_date, time_slot, party_size, status"]
+    TASK["<b>service_tasks</b><br/><u>task_id</u> (PK)<br/><i>branch_id</i> (FK), <i>room_id</i> (FK), <i>dept_id</i> (FK),<br/><i>assigned_staff_id</i> (FK), task_type, priority, status"]
+    REV["<b>reviews</b><br/><u>review_id</u> (PK)<br/><i>guest_id</i> (FK), <i>branch_id</i> (FK), <i>booking_id</i> (FK, UK),<br/>rating, comment"]
+    PR["<b>payroll_records</b><br/><u>payroll_id</u> (PK)<br/><i>staff_id</i> (FK), <i>branch_id</i> (FK), pay_month (UK),<br/>base_salary, bonus, deductions, net_pay, status"]
+
+    HB -->|"FK chain_id (CASCADE)"| HC
+    DEPT -->|"FK branch_id (CASCADE)"| HB
+    STAFF -->|"FK chain_id (SET NULL)"| HC
+    STAFF -->|"FK branch_id (CASCADE)"| HB
+    STAFF -->|"FK dept_id (CASCADE)"| DEPT
+    RT -->|"FK branch_id (CASCADE)"| HB
+    RM -->|"FK branch_id (CASCADE)"| HB
+    RM -->|"FK room_type_id (CASCADE)"| RT
+    BK -->|"FK guest_id (RESTRICT)"| G
+    BK -->|"FK branch_id (RESTRICT)"| HB
+    BK -->|"FK room_id (RESTRICT)"| RM
+    BK -->|"FK booked_by_staff_id (SET NULL)"| STAFF
+    INV -->|"FK booking_id (CASCADE)"| BK
+    PAY -->|"FK invoice_id (CASCADE)"| INV
+    PAY -->|"FK booking_id (CASCADE)"| BK
+    PAY -->|"FK recorded_by_staff_id (SET NULL)"| STAFF
+    REST -->|"FK branch_id (CASCADE)"| HB
+    TBL -->|"FK restaurant_id (CASCADE)"| REST
+    TR -->|"FK restaurant_id (CASCADE)"| REST
+    TR -->|"FK table_id (CASCADE)"| TBL
+    TR -->|"FK guest_id (RESTRICT)"| G
+    TASK -->|"FK branch_id, dept_id (CASCADE)"| DEPT
+    TASK -->|"FK room_id, staff_id (SET NULL)"| RM
+    REV -->|"FK guest_id, branch_id, booking_id (CASCADE)"| BK
+    PR -->|"FK staff_id (CASCADE)"| STAFF
+    PR -->|"FK branch_id (CASCADE)"| HB
+```
+
+### Normalization Justification (1NF → 2NF → 3NF)
+
 All **16 tables** are normalized to **Third Normal Form (3NF)**:
 - **1NF:** All columns hold atomic values (e.g., `room_number`, `time_slot`, `pay_month`); repeating room amenities are stored cleanly per `room_type_id`.
 - **2NF:** Every table uses a single-column surrogate Primary Key (`AUTO_INCREMENT`), eliminating partial dependencies.

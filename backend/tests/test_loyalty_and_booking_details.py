@@ -28,8 +28,14 @@ def test_loyalty_discount_booking_code_and_lookup():
     ci = (date.today() + timedelta(days=offset)).isoformat()
     co = (date.today() + timedelta(days=offset + 2)).isoformat()
 
+    g_token = client.post(
+        "/api/auth/guest/login",
+        json={"email": "guest1@example.in", "password": "demo1234"},
+    ).json()["token"]
+
     bk_resp = client.post(
         "/api/bookings",
+        headers={"Authorization": f"Bearer {g_token}"},
         json={
             "branch_id": 1,
             "room_type_id": 1,
@@ -37,7 +43,6 @@ def test_loyalty_discount_booking_code_and_lookup():
             "check_out_date": co,
             "num_guests": 1,
             "eco_stay_opted": False,
-            "guest_id": 1,
         },
     )
     assert bk_resp.status_code == 200

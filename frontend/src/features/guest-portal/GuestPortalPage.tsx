@@ -21,7 +21,8 @@ export function GuestPortalPage() {
   const [comment, setComment] = useState("");
 
   const loadData = async () => {
-    const gId = user?.guest_id ?? lastGuestId ?? 1;
+    if (!token || user?.role !== "GUEST") return;
+    const gId = user.guest_id ?? lastGuestId ?? 1;
     const [bRes, dRes] = await Promise.all([
       apiRequest<{ guest?: { full_name: string; email: string; loyalty_tier: string; lifetime_spend_inr: number }; bookings: BookingRecord[] }>(
         `/api/bookings/my?guest_id=${gId}`,
@@ -37,7 +38,7 @@ export function GuestPortalPage() {
 
   useEffect(() => {
     void loadData();
-  }, [user?.guest_id, lastGuestId]);
+  }, [user?.guest_id, lastGuestId, token]);
 
   const handleLookup = async (e: React.FormEvent) => {
     e.preventDefault();

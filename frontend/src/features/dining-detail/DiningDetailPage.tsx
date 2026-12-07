@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, CheckCircle2, Clock, MapPin, Star, UtensilsCrossed } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { ArrowLeft, CheckCircle2, Clock, Lock, MapPin, Star, UtensilsCrossed } from "lucide-react";
 import { RestaurantItem, RestaurantTable } from "../../shared/contracts";
 import { apiRequest } from "../../shared/lib/apiClient";
 import { formatINR } from "../../shared/lib/currency";
@@ -13,6 +14,7 @@ const DINNER_SLOTS = ["19:00", "20:00", "21:00", "22:00"];
 const ZONES = ["ALL", "INDOOR", "OUTDOOR", "ROOFTOP", "PRIVATE"] as const;
 
 export function DiningDetailPage() {
+  const navigate = useNavigate();
   const { selectedRestaurantId, setActiveTab } = useUIStore();
   const { token, user } = useAuthStore();
   const { setLastBooking } = useBookingStore();
@@ -26,9 +28,6 @@ export function DiningDetailPage() {
   const [partySize, setPartySize] = useState(2);
   const [selectedTableId, setSelectedTableId] = useState<number | null>(null);
   const [specialRequests, setSpecialRequests] = useState("");
-  const [guestName, setGuestName] = useState(user?.name ?? "");
-  const [guestEmail, setGuestEmail] = useState(user?.email ?? "");
-  const [guestPhone, setGuestPhone] = useState("+91-9876543210");
   const [pass, setPass] = useState<{
     reservation_id: number;
     reservation_code: string;
@@ -89,10 +88,6 @@ export function DiningDetailPage() {
             party_size: partySize,
             table_id: selectedTableId,
             special_requests: specialRequests || null,
-            guest_id: user?.guest_id ?? 1,
-            guest_name: !user ? guestName : undefined,
-            guest_email: !user ? guestEmail : undefined,
-            guest_phone: !user ? guestPhone : undefined,
           }),
         },
         token
@@ -301,36 +296,6 @@ export function DiningDetailPage() {
                 />
               </div>
 
-              {!user && (
-                <div className="space-y-2 border-t border-[#E5E5E0] pt-3">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#52524E]">
-                    Guest Details (No Login Required)
-                  </p>
-                  <input
-                    required
-                    placeholder="Full Name"
-                    value={guestName}
-                    onChange={(e) => setGuestName(e.target.value)}
-                    className="w-full border border-[#E5E5E0] bg-white px-3 py-1.5 text-xs"
-                  />
-                  <input
-                    required
-                    type="email"
-                    placeholder="Email Address"
-                    value={guestEmail}
-                    onChange={(e) => setGuestEmail(e.target.value)}
-                    className="w-full border border-[#E5E5E0] bg-white px-3 py-1.5 text-xs"
-                  />
-                  <input
-                    required
-                    placeholder="Phone Number"
-                    value={guestPhone}
-                    onChange={(e) => setGuestPhone(e.target.value)}
-                    className="w-full border border-[#E5E5E0] bg-white px-3 py-1.5 text-xs"
-                  />
-                </div>
-              )}
-
               {errorMsg && (
                 <div className="border border-red-200 bg-red-50 p-2.5 text-xs font-medium text-red-700">{errorMsg}</div>
               )}
@@ -363,6 +328,18 @@ export function DiningDetailPage() {
                       Book Another
                     </button>
                   </div>
+                </div>
+              ) : !user || user.role !== "GUEST" ? (
+                <div className="border border-[#E5E5E0] bg-white p-4 text-center">
+                  <Lock className="mx-auto mb-2 h-5 w-5 text-[#121212]" />
+                  <p className="text-xs font-bold text-[#121212]">Sign In Required to Reserve</p>
+                  <button
+                    type="button"
+                    onClick={() => navigate("/login")}
+                    className="mt-3 w-full bg-[#121212] py-2.5 text-xs font-semibold uppercase tracking-[0.08em] text-white"
+                  >
+                    Sign In / Create Account
+                  </button>
                 </div>
               ) : (
                 <button

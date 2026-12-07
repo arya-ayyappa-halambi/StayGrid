@@ -47,6 +47,12 @@ def test_rate_limiter_returns_429_on_login_burst():
 def test_pay_at_hotel_advance_and_erp_settle_and_availability_decrement():
     import random
     reset_rate_limits()
+    g_token = client.post(
+        "/api/auth/guest/login",
+        json={"email": "guest1@example.in", "password": "demo1234"},
+    ).json()["token"]
+    g_headers = {"Authorization": f"Bearer {g_token}"}
+
     offset = random.randint(400, 600)
     ci = (date.today() + timedelta(days=offset)).isoformat()
     co = (date.today() + timedelta(days=offset + 2)).isoformat()
@@ -58,6 +64,7 @@ def test_pay_at_hotel_advance_and_erp_settle_and_availability_decrement():
 
     bk_resp = client.post(
         "/api/bookings",
+        headers=g_headers,
         json={
             "branch_id": 1,
             "room_type_id": rt["room_type_id"],
@@ -67,9 +74,6 @@ def test_pay_at_hotel_advance_and_erp_settle_and_availability_decrement():
             "payment_method": "PAY_AT_HOTEL",
             "advance_method": "UPI",
             "pay_at_hotel": True,
-            "guest_name": "Advance Guest",
-            "guest_email": "advance.guest@example.in",
-            "guest_phone": "+91-9876543210",
         },
     )
     assert bk_resp.status_code == 200

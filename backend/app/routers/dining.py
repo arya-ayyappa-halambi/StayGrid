@@ -10,7 +10,7 @@ from datetime import date, datetime
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
-from app.auth import AuthUser, get_current_user, require_roles
+from app.auth import AuthUser, get_current_user, require_authenticated_guest, require_roles
 from app.database import db_readonly, db_transaction
 from app.rate_limit import rate_limit
 
@@ -111,7 +111,7 @@ def get_restaurant_detail(
 
 
 @router.post("/reservations", dependencies=[Depends(rate_limit(10, 60, "dining_reservations"))])
-def create_table_reservation(req: CreateTableReservationRequest, user: AuthUser = Depends(get_current_user)):
+def create_table_reservation(req: CreateTableReservationRequest, user: AuthUser = Depends(require_authenticated_guest)):
     guest_id = user.guest_id or req.guest_id
     with db_transaction() as cur:
         if req.guest_email and req.guest_name:
@@ -215,7 +215,7 @@ def create_table_reservation(req: CreateTableReservationRequest, user: AuthUser 
 
 
 @router.get("/reservations/my")
-def get_my_reservations(guest_id: int = 1, user: AuthUser = Depends(get_current_user)):
+def get_my_reservations(guest_id: int = 1, user: AuthUser = Depends(require_authenticated_guest)):
     target_guest = user.guest_id or guest_id
     with db_readonly() as cur:
         cur.execute(
@@ -241,7 +241,7 @@ def get_my_reservations(guest_id: int = 1, user: AuthUser = Depends(get_current_
 
 
 @router.post("/reservations/{reservation_id}/cancel")
-def cancel_table_reservation(reservation_id: int, user: AuthUser = Depends(get_current_user)):
+def cancel_table_reservation(reservation_id: int, user: AuthUser = Depends(require_authenticated_guest)):
     with db_transaction() as cur:
         cur.execute(
             "SELECT guest_id, status FROM table_reservations WHERE reservation_id = %s FOR UPDATE",

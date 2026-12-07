@@ -127,21 +127,27 @@ def test_dept_head_hr_and_payroll_permissions():
 
 def test_tiered_cancellation_fee_late_vs_free():
     reset_rate_limits()
+    g_token = client.post(
+        "/api/auth/guest/login",
+        json={"email": "guest1@example.in", "password": "demo1234"},
+    ).json()["token"]
+    g_headers = {"Authorization": f"Bearer {g_token}"}
+
     # Book for tomorrow (<48h) -> 25% cancellation fee
     ci_late = (date.today() + timedelta(days=1)).isoformat()
     co_late = (date.today() + timedelta(days=2)).isoformat()
     bk_late = client.post(
         "/api/bookings",
+        headers=g_headers,
         json={
             "branch_id": 1,
             "room_type_id": 1,
             "check_in_date": ci_late,
             "check_out_date": co_late,
             "num_guests": 1,
-            "guest_id": 1,
         },
     ).json()
-    cancel_late = client.post(f"/api/bookings/{bk_late['booking_id']}/cancel").json()
+    cancel_late = client.post(f"/api/bookings/{bk_late['booking_id']}/cancel", headers=g_headers).json()
     assert cancel_late["policy_tier"] == "LATE_25_PCT_FEE"
     assert cancel_late["cancellation_fee_inr"] > 0
     assert cancel_late["refund_amount_inr"] < bk_late["grand_total_inr"]

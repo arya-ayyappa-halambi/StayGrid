@@ -102,6 +102,15 @@ def require_roles(*allowed_roles: str):
     return _checker
 
 
+def require_authenticated_guest(authorization: Optional[str] = Header(default=None)) -> AuthUser:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required. Please sign in to book.")
+    user = get_current_user(authorization)
+    if user.role != "GUEST" or not user.guest_id:
+        raise HTTPException(status_code=403, detail="Only signed-in guests can perform this action")
+    return user
+
+
 @router.post("/guest/signup", dependencies=[Depends(rate_limit(3, 60, "guest_signup"))])
 def guest_signup(req: GuestSignupRequest):
     email_clean = req.email.strip().lower()

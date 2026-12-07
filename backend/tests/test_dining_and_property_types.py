@@ -63,18 +63,22 @@ def test_specific_table_reservation_and_host_desk_lifecycle():
     assert len(avail_tables) > 0
     chosen = avail_tables[0]
 
-    # Book specific table without login (Guest Checkout)
+    g_token = client.post(
+        "/api/auth/guest/login",
+        json={"email": "guest1@example.in", "password": "demo1234"},
+    ).json()["token"]
+    g_headers = {"Authorization": f"Bearer {g_token}"}
+
+    # Book specific table as authenticated guest
     book_resp = client.post(
         "/api/dining/reservations",
+        headers=g_headers,
         json={
             "restaurant_id": 1,
             "reservation_date": res_date,
             "time_slot": slot,
             "party_size": 2,
             "table_id": chosen["table_id"],
-            "guest_name": "Neha Kapoor",
-            "guest_email": "neha.din@example.in",
-            "guest_phone": "+91-9876543210",
         },
     )
     assert book_resp.status_code == 200
@@ -85,6 +89,7 @@ def test_specific_table_reservation_and_host_desk_lifecycle():
     # Double-booking same table & slot returns 409 Conflict
     dup_resp = client.post(
         "/api/dining/reservations",
+        headers=g_headers,
         json={
             "restaurant_id": 1,
             "reservation_date": res_date,

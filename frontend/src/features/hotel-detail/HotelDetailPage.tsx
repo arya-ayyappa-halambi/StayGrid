@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, CheckCircle2, Leaf, MapPin, Star, Users } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { ArrowLeft, CheckCircle2, Leaf, Lock, MapPin, Star, Users } from "lucide-react";
 import { HotelBranch, ReviewItem, RoomType } from "../../shared/contracts";
+import { PaymentGatewayModal } from "../../shared/components/PaymentGatewayModal";
 import { apiRequest } from "../../shared/lib/apiClient";
 import { formatINR } from "../../shared/lib/currency";
 import { diffNights } from "../../shared/lib/dateUtils";
@@ -15,6 +17,7 @@ interface HotelDetailResponse {
 }
 
 export function HotelDetailPage() {
+  const navigate = useNavigate();
   const { selectedBranchId, setActiveTab } = useUIStore();
   const { checkIn, checkOut, guests, ecoStayOpted, setEcoStayOpted, setLastBooking } = useBookingStore();
   const { token, user } = useAuthStore();
@@ -23,9 +26,8 @@ export function HotelDetailPage() {
   const [selectedRoomTypeId, setSelectedRoomTypeId] = useState<number | null>(null);
   const [paymentOption, setPaymentOption] = useState<"UPI" | "CARD" | "PAY_AT_HOTEL">("UPI");
   const [advanceMethod, setAdvanceMethod] = useState<"UPI" | "CARD">("UPI");
-  const [guestName, setGuestName] = useState(user?.name ?? "");
-  const [guestEmail, setGuestEmail] = useState(user?.email ?? "");
-  const [guestPhone, setGuestPhone] = useState("+91-9876543210");
+  const [gatewayOpen, setGatewayOpen] = useState(false);
+  const [txnRef, setTxnRef] = useState<string | null>(null);
   const [confirmedReceipt, setConfirmedReceipt] = useState<{
     booking_id: number;
     booking_code: string;
@@ -99,7 +101,7 @@ export function HotelDetailPage() {
   const advanceAmount = Math.round(grandTotal * 0.2);
   const balanceDue = grandTotal - advanceAmount;
 
-  const handleBook = async () => {
+  const handleBook = async (paidMethod: "UPI" | "CARD" | "NET_BANKING", refCode: string) => {
     if (!selectedRoom) return;
     setSubmitting(true);
     setErrorMsg(null);
@@ -115,17 +117,14 @@ export function HotelDetailPage() {
             check_out_date: checkOut,
             num_guests: guests,
             eco_stay_opted: ecoStayOpted,
-            guest_id: user?.guest_id ?? 1,
-            guest_name: !user ? guestName : undefined,
-            guest_email: !user ? guestEmail : undefined,
-            guest_phone: !user ? guestPhone : undefined,
-            payment_method: paymentOption,
-            advance_method: advanceMethod,
+            payment_method: paymentOption === "PAY_AT_HOTEL" ? "PAY_AT_HOTEL" : paidMethod,
+            advance_method: paidMethod === "CARD" ? "CARD" : "UPI",
             pay_at_hotel: paymentOption === "PAY_AT_HOTEL",
           }),
         },
         token
       );
+      setTxnRef(refCode);
       setConfirmedReceipt(res);
       setLastBooking(res.guest_id, res.booking_code);
       fetchDetail();
@@ -273,35 +272,6 @@ export function HotelDetailPage() {
               </label>
 
               <div className="mt-4 space-y-2 border-t border-slate-200 pt-4 text-sm">
-                {!user && (
-                  <div className="mb-3 space-y-2 border-b border-[#E5E5E0] pb-3">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#52524E]">
-                      Guest Details (No Login Required)
-                    </p>
-                    <input
-                      required
-                      placeholder="Full Name"
-                      value={guestName}
-                      onChange={(e) => setGuestName(e.target.value)}
-                      className="w-full border border-[#E5E5E0] bg-white px-3 py-1.5 text-xs"
-                    />
-                    <input
-                      required
-                      type="email"
-                      placeholder="Email Address"
-                      value={guestEmail}
-                      onChange={(e) => setGuestEmail(e.target.value)}
-                      className="w-full border border-[#E5E5E0] bg-white px-3 py-1.5 text-xs"
-                    />
-                    <input
-                      required
-                      placeholder="Phone Number"
-                      value={guestPhone}
-                      onChange={(e) => setGuestPhone(e.target.value)}
-                      className="w-full border border-[#E5E5E0] bg-white px-3 py-1.5 text-xs"
-                    />
-                  </div>
-                )}
                 <div className="mb-3">
                   <label className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#52524E]">
                     Payment Method
@@ -400,6 +370,7 @@ export function HotelDetailPage() {
                       <p className="text-[#B45309]"><strong>Loyalty Savings ({confirmedReceipt.loyalty_tier}):</strong> -{formatINR(confirmedReceipt.loyalty_discount_inr)}</p>
                     )}
                     <p><strong>Total Paid Now ({confirmedReceipt.payment_method}):</strong> {formatINR(confirmedReceipt.advance_paid_inr)}</p>
+                    {txnRef && <p><strong>Payment TXN Ref:</strong> <span className="font-mono">{txnRef}</span></p>}
                     {confirmedReceipt.balance_due_inr > 0 && (
                       <p className="font-semibold text-[#B45309]">
                         <strong>Balance Due at Hotel:</strong> {formatINR(confirmedReceipt.balance_due_inr)}
@@ -423,24 +394,48 @@ export function HotelDetailPage() {
                     </button>
                   </div>
                 </div>
+              ) : !user || user.role !== "GUEST" ? (
+                <div className="mt-5 border border-[#E5E5E0] bg-white p-4 text-center">
+                  <Lock className="mx-auto mb-2 h-5 w-5 text-[#121212]" />
+                  <p className="text-xs font-bold text-[#121212]">Sign In Required to Book</p>
+                  <p className="mt-0.5 text-[11px] text-[#52524E]">
+                    Sign in as a guest to complete payment and track your invoice.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => navigate("/login")}
+                    className="mt-3 w-full bg-[#121212] py-2.5 text-xs font-semibold uppercase tracking-[0.08em] text-white"
+                  >
+                    Sign In / Create Account to Book
+                  </button>
+                </div>
               ) : (
                 <button
                   type="button"
                   disabled={submitting || (selectedRoom?.available_rooms ?? 0) === 0}
-                  onClick={() => void handleBook()}
+                  onClick={() => setGatewayOpen(true)}
                   className="mt-5 w-full bg-[#121212] py-3 text-xs font-semibold uppercase tracking-[0.08em] text-[#FBFBF9] transition hover:bg-[#1f1f1f] disabled:opacity-50"
                 >
                   {submitting
                     ? "Confirming ACID Transaction..."
                     : paymentOption === "PAY_AT_HOTEL"
-                    ? `Pay ${formatINR(advanceAmount)} Advance & Reserve`
-                    : `Pay ${formatINR(grandTotal)} & Confirm`}
+                    ? `Proceed to Pay ${formatINR(advanceAmount)} Advance`
+                    : `Proceed to Pay ${formatINR(grandTotal)}`}
                 </button>
               )}
             </div>
           </div>
         </div>
       </div>
+
+      <PaymentGatewayModal
+        open={gatewayOpen}
+        amountInr={paymentOption === "PAY_AT_HOTEL" ? advanceAmount : grandTotal}
+        title={`${hotel.name} • ${selectedRoom?.type_name ?? ""} (${nights} nights)`}
+        initialMethod={paymentOption === "CARD" || (paymentOption === "PAY_AT_HOTEL" && advanceMethod === "CARD") ? "CARD" : "UPI"}
+        onClose={() => setGatewayOpen(false)}
+        onSuccess={handleBook}
+      />
     </div>
   );
 }

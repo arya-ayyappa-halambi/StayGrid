@@ -43,7 +43,7 @@ class RegisterHotelRequest(BaseModel):
     eco_certified: bool = True
     gstin: Optional[str] = None
     contact_phone: str = Field(min_length=7, max_length=20)
-    image_url: str = "https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=900&q=80"
+    image_url: Optional[str] = None
     room_types: Optional[List[RoomTypeInput]] = None
     room_type_name: str = "Deluxe King"
     base_price_inr: float = Field(gt=0, default=5500.0)
@@ -57,6 +57,20 @@ class RegisterHotelRequest(BaseModel):
 @router.post("/register-hotel")
 def register_hotel(req: RegisterHotelRequest):
     email_clean = req.manager_email.strip().lower()
+    DEFAULT_IMAGES = [
+        "https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?auto=format&fit=crop&w=900&q=80",
+        "https://images.unsplash.com/photo-1582719508461-905c673771fd?auto=format&fit=crop&w=900&q=80",
+        "https://images.unsplash.com/photo-1571896349842-33c89424de2d?auto=format&fit=crop&w=900&q=80",
+        "https://images.unsplash.com/photo-1520250497591-112f2f40a3f4?auto=format&fit=crop&w=900&q=80",
+        "https://images.unsplash.com/photo-1564501049412-61c2a3083791?auto=format&fit=crop&w=900&q=80",
+        "https://images.unsplash.com/photo-1551882547-ff40c63fe5fa?auto=format&fit=crop&w=900&q=80",
+    ]
+    resolved_image = (
+        req.image_url.strip()
+        if req.image_url and req.image_url.strip()
+        else DEFAULT_IMAGES[abs(sum(ord(c) for c in req.hotel_name)) % len(DEFAULT_IMAGES)]
+    )
+
     prop_type = req.property_type if req.property_type in ("STAY_ONLY", "DINING_ONLY", "STAY_AND_DINING") else "STAY_AND_DINING"
     with db_transaction() as cur:
         cur.execute("SELECT staff_id FROM staff WHERE email = %s", (email_clean,))
@@ -73,7 +87,7 @@ def register_hotel(req: RegisterHotelRequest):
                 req.chain_id, req.hotel_name.strip(), req.city.strip(), req.state.strip(),
                 req.address.strip(), req.latitude, req.longitude, req.star_rating, prop_type,
                 req.eco_certified, req.gstin.strip() if req.gstin else None,
-                req.contact_phone.strip(), req.image_url,
+                req.contact_phone.strip(), resolved_image,
             ),
         )
         branch_id = cur.lastrowid

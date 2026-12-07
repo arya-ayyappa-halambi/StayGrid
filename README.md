@@ -13,8 +13,8 @@ Hospitality chains operating multiple hotel branches and in-house restaurants st
 
 ### Scope & Objectives
 StayGrid unifies **External Guest Discovery, Booking & Dining** with **Internal 6-Tier Hotel ERP Operations** on a single **16-table 3NF MySQL 8.0** database:
-- **Customer Portal (`/`):** Hyperlocal GPS & city-based hotel/restaurant discovery, real-time room availability, guest checkout (no login required) or authenticated trips, Eco-Stay 8% discount, "Pay at Hotel" (20% advance + 80% balance due), tiered cancellation fees/refunds, and verified reviews.
-- **Partner & Employee ERP Portal (`/erp`, `/partner/register`):** Atomic multi-branch hotel onboarding, Front Desk Gantt room timeline with trigger-driven Check-In/Out, Walk-In/Phone bookings, Cash/UPI/Card ledger & balance settlement, HR (Hire/Soft-Terminate), 3NF Payroll, Live Room Pricing, and Executive ML Analytics.
+- **Customer Portal (`/`):** Hyperlocal GPS, text, & city-based hotel/restaurant discovery across 3 property types (`STAY_ONLY`, `DINING_ONLY`, `STAY_AND_DINING`), real-time room & table availability, login-gated booking & payment simulation (`UPI`, `CARD`, `PAY_AT_HOTEL` 20% advance + 80% balance due), Eco-Stay 8% discount, SQL-backed personalized **"Recommended For You"**, **Personal Travel & Loyalty Analytics** (`/trips`), tiered cancellation fees/refunds, and verified reviews.
+- **Partner & Employee ERP Portal (`/erp`, `/partner/register`):** Atomic multi-branch hotel onboarding, role-scoped **Analytics & ML Forecasts** landing tab, Front Desk Gantt room timeline with trigger-driven Check-In/Out, Restaurant Host Desk (`CONFIRMED → SEATED → COMPLETED`), Walk-In/Phone bookings, Cash/UPI/Card ledger & balance settlement, dedicated **Staff Roster** (Hire/Soft-Terminate), 3NF Payroll, **Room Pricing & Inventory** (create room categories & add rooms), and **Platform Super Admin HQ**.
 
 ---
 
@@ -496,12 +496,20 @@ All queries use raw parameterized `PyMySQL` (`%s` placeholders—zero ORM). Ever
 
 ## 6. Data Analytics, Societal Impact, ML & Architecture *(Rubric: 7 Marks)*
 
-### Sustainability & Societal Impact
-- **Eco-Stay Resource Conservation:** Guests opting into Eco-Stay receive an **8% discount** and skip daily linen changes, saving **140L water**, **8.5 kWh energy**, and **1.2 kg food waste** per room-night—tracked live from MySQL `bookings`.
+### Sustainability, Customer Analytics & Societal Impact
+- **Eco-Stay Resource Conservation & Audit Trail:** Guests opting into Eco-Stay receive an **8% discount** and skip daily linen changes, saving **140L water**, **8.5 kWh energy**, and **1.2 kg food waste** per room-night—tracked live from MySQL `bookings` (`GET /api/analytics/sustainability`). Every KPI card displays the exact `eco_nights × factor` formula and includes an expandable **Trace Real Eco Bookings** audit table showing the underlying bookings.
+- **Customer Personal Analytics & Loyalty (`GET /api/bookings/my-analytics`):** Authenticated guests see live SQL aggregates of their completed/active stays, room-nights, dining reservations, total spend & savings, personal water/energy saved, city-by-city travel breakdown, and loyalty tier progress (`BRONZE → SILVER → GOLD → PLATINUM`).
+- **SQL-Backed Personalized Discovery (`GET /api/discovery/recommendations`):** Logged-in guests receive tailored **"Recommended For You"** properties derived from their past visited cities, Eco-Stay preference, and verified guest ratings.
 - **Fair-Wage Equity (`vw_branch_payroll_vs_revenue`):** Measures `payroll_to_revenue_pct` across branches to ensure sustainable staff compensation alongside branch profitability.
 
-### Machine Learning, Maps & Geospatial Stack
-- **90-Day Occupancy & Revenue Forecasting (`ml_engine.py`):** Trains a **Scikit-Learn `RandomForestRegressor`** directly on MySQL view `vw_ml_daily_occupancy` (`branch_id`, `star_rating`, `eco_certified`, `day_of_week`, `month_num`) to forecast 90-day occupancy & revenue and recommend dynamic pricing multipliers (`PATCH /api/analytics/apply-pricing`). Newly onboarded hotels with `< 14` days of history honestly display `"Collecting Real Hotel History (N/14 days)"` with zero fabricated data.
+### Machine Learning, Multi-Dimensional Forecasting & Geospatial Stack
+- **Multi-Dimensional Occupancy & Revenue Forecasting (`ml_engine.py`):** Trains a **Scikit-Learn `RandomForestRegressor`** directly on MySQL view `vw_ml_daily_occupancy` (`branch_id`, `star_rating`, `eco_certified`, `day_of_week`, `month_num`) to provide:
+  - **Daily (90d)** & **Monthly (12m)** occupancy and revenue projections
+  - **Day-of-Week (`Mon–Sun`)** demand tiers (`PEAK`, `STEADY`, `SOFT`) and weekday/weekend rate splits
+  - **Seasonal Breakdown** across Indian hospitality windows (`Peak Winter Nov–Feb`, `Summer Holiday Mar–Jun`, `Monsoon Value Jul–Sep`, `Festive Shoulder Oct`)
+  - **Locality & Peer Benchmarking** comparing projected 30d occupancy, ADR, and revenue across chain/platform properties
+  - **Actionable Revenue Recommendations** with one-click dynamic pricing multipliers (`PATCH /api/analytics/apply-pricing`). Newly onboarded hotels with `< 14` days of history honestly display `"Collecting Real Hotel History (N/14 days)"` with zero fabricated data.
+- **Role-Scoped ERP & Room Inventory (`operations.py`):** `CHAIN_ADMIN` and `BRANCH_MANAGER` land directly on **Analytics & Forecasts**, with dedicated **Departments**, **Staff Roster**, **Service Tasks**, **Money Flow**, **Payroll**, and **Room Pricing & Inventory** (`POST /api/operations/room-types`, `POST /api/operations/room-types/{id}/rooms`) tabs.
 - **Interactive Maps & Geocoding (`MapView.tsx`, `PartnerRegisterPage.tsx`):** Uses **Leaflet + OpenStreetMap** tiles with custom INR Price Pill markers (`₹6,300`) and **OpenStreetMap Nominatim** forward/reverse geocoding for smart address & GPS pin-picking.
 
 ### 6-Tier Role-Based Access Control (RBAC) & Financial Flows
@@ -543,5 +551,5 @@ cd ../frontend && npm run dev
 | **ERP Portal** (`/erp/login`) | Staff | `staff@staygrid.in` |
 
 ### Automated Verification
-- **Backend (`pytest`):** `19 passed` covering ACID booking overlap prevention, triggers, `422` validation, `429` rate limiting, `PAY_AT_HOTEL` 20% advance + `/settle`, `PLATFORM_ADMIN` vs `CHAIN_ADMIN` scoping, `DEPT_HEAD` HR/Payroll, and tiered cancellation fees.
+- **Backend (`pytest`):** `25 passed` covering ACID booking overlap prevention, triggers, `422` validation, `429` rate limiting, `PAY_AT_HOTEL` 20% advance + `/settle`, `PLATFORM_ADMIN` vs `CHAIN_ADMIN` scoping, `DEPT_HEAD` HR/Payroll, tiered cancellation fees, 3 property types, dining host desk, guest personal analytics, personalized recommendations, and multi-dimensional ML forecasting.
 - **Frontend:** `npm run typecheck` (`0` errors) and `npm run build` (`vite build` passing).

@@ -140,6 +140,12 @@ export function ErpDashboardPage({
   const [hostDeskList, setHostDeskList] = useState<HostDeskReservation[]>([]);
   const [branchRoomTypes, setBranchRoomTypes] = useState<Array<{ room_type_id: number; type_name: string; base_price_inr: number; total_rooms: number }>>([]);
   const [priceDrafts, setPriceDrafts] = useState<Record<number, number>>({});
+  const [addRoomCounts, setAddRoomCounts] = useState<Record<number, number>>({});
+  const [newRtName, setNewRtName] = useState("");
+  const [newRtPrice, setNewRtPrice] = useState(6500);
+  const [newRtMaxGuests, setNewRtMaxGuests] = useState(2);
+  const [newRtSize, setNewRtSize] = useState(380);
+  const [newRtCount, setNewRtCount] = useState(2);
 
   const [rooms, setRooms] = useState<TimelineRoom[]>([]);
   const [bookings, setBookings] = useState<TimelineBooking[]>([]);
@@ -863,62 +869,187 @@ export function ErpDashboardPage({
       )}
 
       {subTab === "pricing" && canManagePricing && (
-        <div className="overflow-hidden border border-[#E5E5E0] bg-white">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-[#FBFBF9] text-[#52524E]">
-              <tr>
-                <th className="px-4 py-3 font-semibold">Room Category</th>
-                <th className="px-4 py-3 font-semibold">Inventory</th>
-                <th className="px-4 py-3 font-semibold">Current Rate</th>
-                <th className="px-4 py-3 font-semibold">New Nightly Rate (₹)</th>
-                <th className="px-4 py-3 font-semibold">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#E5E5E0]">
-              {branchRoomTypes.map((rt) => (
-                <tr key={rt.room_type_id}>
-                  <td className="px-4 py-3 font-bold text-[#121212]">{rt.type_name}</td>
-                  <td className="px-4 py-3 text-[#52524E]">{rt.total_rooms} rooms</td>
-                  <td className="px-4 py-3 font-semibold">{formatINR(rt.base_price_inr)}</td>
-                  <td className="px-4 py-3">
-                    <input
-                      type="number"
-                      min={500}
-                      value={priceDrafts[rt.room_type_id] ?? rt.base_price_inr}
-                      onChange={(e) =>
-                        setPriceDrafts({ ...priceDrafts, [rt.room_type_id]: Number(e.target.value) })
-                      }
-                      className="w-32 border border-[#E5E5E0] bg-[#FBFBF9] px-2.5 py-1.5 text-xs font-semibold"
-                    />
-                  </td>
-                  <td className="px-4 py-3">
-                    <button
-                      onClick={() =>
-                        void apiRequest(
-                          `/api/operations/room-types/${rt.room_type_id}/price`,
-                          {
-                            method: "PATCH",
-                            body: JSON.stringify({
-                              base_price_inr: priceDrafts[rt.room_type_id] ?? rt.base_price_inr,
-                            }),
-                          },
-                          token
-                        ).then(() => {
-                          setStatusMsg(
-                            `Updated ${rt.type_name} rate to ${formatINR(priceDrafts[rt.room_type_id] ?? rt.base_price_inr)}! Live on Discovery & Map.`
-                          );
-                          return loadErpData();
-                        })
-                      }
-                      className="bg-[#121212] px-3 py-1.5 text-[11px] font-semibold text-white"
-                    >
-                      Save Price
-                    </button>
-                  </td>
+        <div className="space-y-4">
+          {/* Add New Room Category & Inventory */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!newRtName.trim()) return;
+              void apiRequest<{ room_numbers: string[] }>(
+                "/api/operations/room-types",
+                {
+                  method: "POST",
+                  body: JSON.stringify({
+                    branch_id: branchId,
+                    type_name: newRtName.trim(),
+                    base_price_inr: newRtPrice,
+                    max_occupancy: newRtMaxGuests,
+                    size_sqft: newRtSize,
+                    rooms_count: newRtCount,
+                  }),
+                },
+                token
+              ).then((res) => {
+                setStatusMsg(
+                  `Added "${newRtName.trim()}" with ${res.room_numbers.length} rooms (#${res.room_numbers.join(", #")})!`
+                );
+                setNewRtName("");
+                return loadErpData();
+              });
+            }}
+            className="grid grid-cols-1 gap-3 border border-[#E5E5E0] bg-white p-4 sm:grid-cols-6 sm:items-end"
+          >
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-[10px] font-bold uppercase tracking-[0.08em] text-[#52524E]">
+                New Room Category
+              </label>
+              <input
+                required
+                value={newRtName}
+                onChange={(e) => setNewRtName(e.target.value)}
+                placeholder="e.g. Garden Pool Suite"
+                className="w-full border border-[#E5E5E0] bg-[#FBFBF9] px-2.5 py-1.5 text-xs"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[10px] font-bold uppercase tracking-[0.08em] text-[#52524E]">
+                Rate (₹/night)
+              </label>
+              <input
+                type="number"
+                min={500}
+                value={newRtPrice}
+                onChange={(e) => setNewRtPrice(Number(e.target.value))}
+                className="w-full border border-[#E5E5E0] bg-[#FBFBF9] px-2.5 py-1.5 text-xs"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[10px] font-bold uppercase tracking-[0.08em] text-[#52524E]">
+                Max Guests
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={10}
+                value={newRtMaxGuests}
+                onChange={(e) => setNewRtMaxGuests(Number(e.target.value))}
+                className="w-full border border-[#E5E5E0] bg-[#FBFBF9] px-2.5 py-1.5 text-xs"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[10px] font-bold uppercase tracking-[0.08em] text-[#52524E]">
+                No. of Rooms
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={50}
+                value={newRtCount}
+                onChange={(e) => setNewRtCount(Number(e.target.value))}
+                className="w-full border border-[#E5E5E0] bg-[#FBFBF9] px-2.5 py-1.5 text-xs"
+              />
+            </div>
+            <div>
+              <button
+                type="submit"
+                className="flex w-full items-center justify-center gap-1.5 bg-[#121212] px-3 py-2 text-xs font-semibold text-white hover:bg-[#1f1f1f]"
+              >
+                <PlusCircle className="h-3.5 w-3.5" /> Add Room Type
+              </button>
+            </div>
+          </form>
+
+          <div className="overflow-hidden border border-[#E5E5E0] bg-white">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[#FBFBF9] text-[#52524E]">
+                <tr>
+                  <th className="px-4 py-3 font-semibold">Room Category</th>
+                  <th className="px-4 py-3 font-semibold">Inventory</th>
+                  <th className="px-4 py-3 font-semibold">Add Rooms</th>
+                  <th className="px-4 py-3 font-semibold">Current Rate</th>
+                  <th className="px-4 py-3 font-semibold">New Nightly Rate (₹)</th>
+                  <th className="px-4 py-3 font-semibold">Action</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-[#E5E5E0]">
+                {branchRoomTypes.map((rt) => (
+                  <tr key={rt.room_type_id}>
+                    <td className="px-4 py-3 font-bold text-[#121212]">{rt.type_name}</td>
+                    <td className="px-4 py-3 text-[#52524E]">{rt.total_rooms} rooms</td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="number"
+                          min={1}
+                          max={50}
+                          value={addRoomCounts[rt.room_type_id] ?? 1}
+                          onChange={(e) =>
+                            setAddRoomCounts({ ...addRoomCounts, [rt.room_type_id]: Math.max(1, Number(e.target.value)) })
+                          }
+                          className="w-16 border border-[#E5E5E0] bg-[#FBFBF9] px-2 py-1 text-xs font-semibold"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const cnt = addRoomCounts[rt.room_type_id] ?? 1;
+                            void apiRequest<{ room_numbers: string[] }>(
+                              `/api/operations/room-types/${rt.room_type_id}/rooms`,
+                              { method: "POST", body: JSON.stringify({ count: cnt }) },
+                              token
+                            ).then((res) => {
+                              setStatusMsg(
+                                `Added ${res.room_numbers.length} room(s) to ${rt.type_name} (#${res.room_numbers.join(", #")})!`
+                              );
+                              return loadErpData();
+                            });
+                          }}
+                          className="border border-[#121212] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#121212] hover:bg-[#121212] hover:text-white"
+                        >
+                          + Add
+                        </button>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 font-semibold">{formatINR(rt.base_price_inr)}</td>
+                    <td className="px-4 py-3">
+                      <input
+                        type="number"
+                        min={500}
+                        value={priceDrafts[rt.room_type_id] ?? rt.base_price_inr}
+                        onChange={(e) =>
+                          setPriceDrafts({ ...priceDrafts, [rt.room_type_id]: Number(e.target.value) })
+                        }
+                        className="w-32 border border-[#E5E5E0] bg-[#FBFBF9] px-2.5 py-1.5 text-xs font-semibold"
+                      />
+                    </td>
+                    <td className="px-4 py-3">
+                      <button
+                        onClick={() =>
+                          void apiRequest(
+                            `/api/operations/room-types/${rt.room_type_id}/price`,
+                            {
+                              method: "PATCH",
+                              body: JSON.stringify({
+                                base_price_inr: priceDrafts[rt.room_type_id] ?? rt.base_price_inr,
+                              }),
+                            },
+                            token
+                          ).then(() => {
+                            setStatusMsg(
+                              `Updated ${rt.type_name} rate to ${formatINR(priceDrafts[rt.room_type_id] ?? rt.base_price_inr)}! Live on Discovery & Map.`
+                            );
+                            return loadErpData();
+                          })
+                        }
+                        className="bg-[#121212] px-3 py-1.5 text-[11px] font-semibold text-white"
+                      >
+                        Save Price
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 

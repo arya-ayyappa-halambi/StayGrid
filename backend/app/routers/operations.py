@@ -263,6 +263,99 @@ def get_branch_room_types(
         return {"room_types": cur.fetchall()}
 
 
+class RoomTypeCreateRequest(BaseModel):
+    branch_id: int
+    type_name: str = Field(min_length=2, max_length=120)
+    base_price_inr: float = Field(ge=500, le=500000)
+    max_occupancy: int = Field(default=2, ge=1, le=10)
+    size_sqft: int = Field(default=350, ge=100, le=10000)
+    rooms_count: int = Field(default=1, ge=1, le=50)
+
+
+class AddRoomsRequest(BaseModel):
+    count: int = Field(default=1, ge=1, le=50)
+
+
+def _generate_unique_room_numbers(cur, branch_id: int, count: int) -> list[str]:
+    cur.execute("SELECT room_number FROM rooms WHERE branch_id = %s", (branch_id,))
+    existing = {str(r["room_number"]) for r in cur.fetchall()}
+    numeric_vals = [int(n) for n in existing if n.isdigit()]
+    candidate = max(numeric_vals) + 1 if numeric_vals else 101
+    created = []
+    while len(created) < count:
+        if str(candidate) not in existing:
+            created.append(str(candidate))
+            existing.add(str(candidate))
+        candidate += 1
+    return created
+
+
+@router.post("/room-types")
+def create_room_type_with_rooms(
+    req: RoomTypeCreateRequest,
+    user: AuthUser = Depends(require_roles(*MANAGER_ROLES)),
+):
+    import json
+
+    _enforce_branch_scope(user, req.branch_id)
+    with db_transaction() as cur:
+        cur.execute(
+            """
+            INSERT INTO room_types (branch_id, type_name, base_price_inr, max_occupancy, amenities_json, size_sqft)
+            VALUES (%s, %s, %s, %s, %s, %s)
+            """,
+            (
+                req.branch_id,
+                req.type_name.strip(),
+                req.base_price_inr,
+                req.max_occupancy,
+                json.dumps(["Wi-Fi", "AC", "Smart TV", "Rain Shower"]),
+                req.size_sqft,
+            ),
+        )
+        rt_id = cur.lastrowid
+        room_nums = _generate_unique_room_numbers(cur, req.branch_id, req.rooms_count)
+        for rn in room_nums:
+            floor_num = max(1, int(rn) // 100) if rn.isdigit() else 1
+            cur.execute(
+                "INSERT INTO rooms (branch_id, room_type_id, room_number, floor_num, status) VALUES (%s, %s, %s, %s, 'AVAILABLE')",
+                (req.branch_id, rt_id, rn, floor_num),
+            )
+    return {
+        "room_type_id": rt_id,
+        "type_name": req.type_name.strip(),
+        "rooms_created": len(room_nums),
+        "room_numbers": room_nums,
+    }
+
+
+@router.post("/room-types/{room_type_id}/rooms")
+def add_rooms_to_type(
+    room_type_id: int,
+    req: AddRoomsRequest,
+    user: AuthUser = Depends(require_roles(*MANAGER_ROLES)),
+):
+    with db_transaction() as cur:
+        cur.execute("SELECT branch_id, type_name FROM room_types WHERE room_type_id = %s", (room_type_id,))
+        rt_row = cur.fetchone()
+        if not rt_row:
+            raise HTTPException(status_code=404, detail="Room type not found")
+        _enforce_branch_scope(user, rt_row["branch_id"])
+        room_nums = _generate_unique_room_numbers(cur, rt_row["branch_id"], req.count)
+        for rn in room_nums:
+            floor_num = max(1, int(rn) // 100) if rn.isdigit() else 1
+            cur.execute(
+                "INSERT INTO rooms (branch_id, room_type_id, room_number, floor_num, status) VALUES (%s, %s, %s, %s, 'AVAILABLE')",
+                (rt_row["branch_id"], room_type_id, rn, floor_num),
+            )
+    return {
+        "room_type_id": room_type_id,
+        "type_name": rt_row["type_name"],
+        "rooms_added": len(room_nums),
+        "room_numbers": room_nums,
+    }
+
+
 @router.patch("/room-types/{room_type_id}/price")
 def update_room_type_price(
     room_type_id: int,

@@ -268,22 +268,22 @@ erDiagram
 
 ```mermaid
 flowchart LR
-    HC["<b>hotel_chains</b><br/><u>chain_id</u> (PK)<br/>name (UK), hq_city, pledge"]
-    HB["<b>hotel_branches</b><br/><u>branch_id</u> (PK)<br/><i>chain_id</i> (FK), name, city, state,<br/>lat, lng, star_rating, eco_certified, is_active"]
-    DEPT["<b>departments</b><br/><u>dept_id</u> (PK)<br/><i>branch_id</i> (FK), name, dept_type (UK), budget"]
-    STAFF["<b>staff</b><br/><u>staff_id</u> (PK)<br/><i>chain_id</i> (FK), <i>branch_id</i> (FK), <i>dept_id</i> (FK),<br/>email (UK), role, employment_status, salary"]
-    RT["<b>room_types</b><br/><u>room_type_id</u> (PK)<br/><i>branch_id</i> (FK), type_name (UK), base_price, max_occ"]
-    RM["<b>rooms</b><br/><u>room_id</u> (PK)<br/><i>branch_id</i> (FK), <i>room_type_id</i> (FK), room_number (UK), status"]
-    G["<b>guests</b><br/><u>guest_id</u> (PK)<br/>full_name, email (UK), phone, loyalty_tier"]
-    BK["<b>bookings</b><br/><u>booking_id</u> (PK)<br/><i>guest_id</i> (FK), <i>branch_id</i> (FK), <i>room_id</i> (FK),<br/><i>booked_by_staff_id</i> (FK), check_in, check_out, channel, status"]
-    INV["<b>invoices</b><br/><u>invoice_id</u> (PK)<br/><i>booking_id</i> (FK, UK), subtotal, eco_disc,<br/>loyalty_disc, tax, grand_total, adv_paid, bal_due, fee, refund, status"]
-    PAY["<b>payments</b><br/><u>payment_id</u> (PK)<br/><i>invoice_id</i> (FK), <i>booking_id</i> (FK), <i>recorded_by_staff_id</i> (FK),<br/>amount, method, tx_type, paid_at"]
-    REST["<b>restaurants</b><br/><u>restaurant_id</u> (PK)<br/><i>branch_id</i> (FK), name, cuisine, cost_for_two, capacity"]
-    TBL["<b>restaurant_tables</b><br/><u>table_id</u> (PK)<br/><i>restaurant_id</i> (FK), table_number (UK), capacity, zone"]
-    TR["<b>table_reservations</b><br/><u>reservation_id</u> (PK)<br/><i>restaurant_id</i> (FK), <i>table_id</i> (FK), <i>guest_id</i> (FK),<br/>res_date, time_slot, party_size, status"]
-    TASK["<b>service_tasks</b><br/><u>task_id</u> (PK)<br/><i>branch_id</i> (FK), <i>room_id</i> (FK), <i>dept_id</i> (FK),<br/><i>assigned_staff_id</i> (FK), task_type, priority, status"]
-    REV["<b>reviews</b><br/><u>review_id</u> (PK)<br/><i>guest_id</i> (FK), <i>branch_id</i> (FK), <i>booking_id</i> (FK, UK),<br/>rating, comment"]
-    PR["<b>payroll_records</b><br/><u>payroll_id</u> (PK)<br/><i>staff_id</i> (FK), <i>branch_id</i> (FK), pay_month (UK),<br/>base_salary, bonus, deductions, net_pay, status"]
+    HC["hotel_chains\nPK: chain_id\nUK: name | hq_city, pledge"]
+    HB["hotel_branches\nPK: branch_id | FK: chain_id\nname, city, state, lat, lng, star_rating, eco_certified, is_active"]
+    DEPT["departments\nPK: dept_id | FK: branch_id\nUK: (branch_id, dept_type) | name, budget"]
+    STAFF["staff\nPK: staff_id | FK: chain_id, branch_id, dept_id\nUK: email | role, employment_status, salary"]
+    RT["room_types\nPK: room_type_id | FK: branch_id\nUK: (branch_id, type_name) | base_price, max_occ"]
+    RM["rooms\nPK: room_id | FK: branch_id, room_type_id\nUK: (branch_id, room_number) | status"]
+    G["guests\nPK: guest_id\nUK: email | full_name, phone, loyalty_tier"]
+    BK["bookings\nPK: booking_id | FK: guest_id, branch_id, room_id, booked_by_staff_id\ncheck_in, check_out, channel, status"]
+    INV["invoices\nPK: invoice_id | FK/UK: booking_id\nsubtotal, eco_disc, loyalty_disc, tax, grand_total, adv_paid, bal_due, fee, refund, status"]
+    PAY["payments\nPK: payment_id | FK: invoice_id, booking_id, recorded_by_staff_id\namount, method, tx_type, paid_at"]
+    REST["restaurants\nPK: restaurant_id | FK: branch_id\nname, cuisine, cost_for_two, capacity"]
+    TBL["restaurant_tables\nPK: table_id | FK: restaurant_id\nUK: (restaurant_id, table_number) | capacity, zone"]
+    TR["table_reservations\nPK: reservation_id | FK: restaurant_id, table_id, guest_id\nres_date, time_slot, party_size, status"]
+    TASK["service_tasks\nPK: task_id | FK: branch_id, room_id, dept_id, assigned_staff_id\ntask_type, priority, status"]
+    REV["reviews\nPK: review_id | FK: guest_id, branch_id | FK/UK: booking_id\nrating, comment"]
+    PR["payroll_records\nPK: payroll_id | FK: staff_id, branch_id\nUK: (staff_id, pay_month) | base_salary, bonus, deductions, net_pay, status"]
 
     HB -->|"FK chain_id (CASCADE)"| HC
     DEPT -->|"FK branch_id (CASCADE)"| HB

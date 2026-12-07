@@ -1,0 +1,197 @@
+# StayGrid — Multi-Branch Hotel & Dining Management System
+
+**Course:** Database Management Systems (`26CS3IPDBM`) — Micro Project (AAT)  
+**Repository:** https://github.com/arya-ayyappa-halambi/StayGrid  
+**Tech Stack:** MySQL 8.0 (Raw Parameterized `PyMySQL`, Triggers, Views, ACID Transactions) • FastAPI • Scikit-Learn (`RandomForestRegressor`) • React 18 + TypeScript + Tailwind CSS • Leaflet + OpenStreetMap + Nominatim
+
+---
+
+## 1. Problem Definition & Requirements Analysis *(Rubric: 2 Marks)*
+
+### Problem Statement
+Hospitality chains operating multiple hotel branches and in-house restaurants struggle with fragmented systems: guest-facing booking portals are disconnected from internal Front Desk timelines, housekeeping turn-over queues, HR/payroll, and cash registers. This leads to double-bookings, stale room availability, untracked walk-in cash settlements, and blind pricing decisions.
+
+### Scope & Objectives
+StayGrid unifies **External Guest Discovery, Booking & Dining** with **Internal 6-Tier Hotel ERP Operations** on a single **16-table 3NF MySQL 8.0** database:
+- **Customer Portal (`/`):** Hyperlocal GPS & city-based hotel/restaurant discovery, real-time room availability, guest checkout (no login required) or authenticated trips, Eco-Stay 8% discount, "Pay at Hotel" (20% advance + 80% balance due), tiered cancellation fees/refunds, and verified reviews.
+- **Partner & Employee ERP Portal (`/erp`, `/partner/register`):** Atomic multi-branch hotel onboarding, Front Desk Gantt room timeline with trigger-driven Check-In/Out, Walk-In/Phone bookings, Cash/UPI/Card ledger & balance settlement, HR (Hire/Soft-Terminate), 3NF Payroll, Live Room Pricing, and Executive ML Analytics.
+
+---
+
+## 2. ER Model & Database Design *(Rubric: 4 Marks)*
+
+```mermaid
+erDiagram
+    HOTEL_CHAINS ||--o{ HOTEL_BRANCHES : owns
+    HOTEL_CHAINS ||--o{ STAFF : employs_chain_admin
+    HOTEL_BRANCHES ||--o{ DEPARTMENTS : contains
+    HOTEL_BRANCHES ||--o{ ROOM_TYPES : offers
+    HOTEL_BRANCHES ||--o{ ROOMS : houses
+    HOTEL_BRANCHES ||--o{ RESTAURANTS : operates
+    HOTEL_BRANCHES ||--o{ BOOKINGS : receives
+    HOTEL_BRANCHES ||--o{ SERVICE_TASKS : schedules
+    HOTEL_BRANCHES ||--o{ REVIEWS : collects
+    HOTEL_BRANCHES ||--o{ PAYROLL_RECORDS : disburses
+
+    DEPARTMENTS ||--o{ STAFF : assigns
+    DEPARTMENTS ||--o{ SERVICE_TASKS : owns
+
+    ROOM_TYPES ||--o{ ROOMS : categorizes
+    ROOMS ||--o{ BOOKINGS : reserved_in
+    ROOMS ||--o{ SERVICE_TASKS : targets
+
+    GUESTS ||--o{ BOOKINGS : places
+    GUESTS ||--o{ TABLE_RESERVATIONS : books
+    GUESTS ||--o{ REVIEWS : writes
+
+    BOOKINGS ||--|| INVOICES : generates
+    BOOKINGS ||--o| REVIEWS : rated_by
+    INVOICES ||--o{ PAYMENTS : settled_via
+    BOOKINGS ||--o{ PAYMENTS : tracks
+    STAFF ||--o{ BOOKINGS : records_walkin
+    STAFF ||--o{ PAYMENTS : collects
+    STAFF ||--o{ SERVICE_TASKS : assigned_to
+    STAFF ||--o{ PAYROLL_RECORDS : receives
+
+    RESTAURANTS ||--o{ RESTAURANT_TABLES : has
+    RESTAURANTS ||--o{ TABLE_RESERVATIONS : hosts
+    RESTAURANT_TABLES ||--o{ TABLE_RESERVATIONS : allocated_for
+```
+
+---
+
+## 3. Normalization & Relational Schema (Up to 3NF) *(Rubric: 3 Marks)*
+
+All **16 tables** are normalized to **Third Normal Form (3NF)**:
+- **1NF:** All columns hold atomic values (e.g., `room_number`, `time_slot`, `pay_month`); repeating room amenities are stored cleanly per `room_type_id`.
+- **2NF:** Every table uses a single-column surrogate Primary Key (`AUTO_INCREMENT`), eliminating partial dependencies.
+- **3NF:** Non-key attributes depend *only* on the Primary Key (e.g., `base_price_inr` and `max_occupancy` live in `room_types`, not `rooms`; `city` and `latitude/longitude` live in `hotel_branches`, not `bookings`; `subtotal_inr`, `tax_inr`, `cancellation_fee_inr` live in `invoices`, not `bookings`).
+
+| # | Table Name | Primary Key | Foreign Keys | Key Attributes & Constraints |
+| :--- | :--- | :--- | :--- | :--- |
+| 1 | `hotel_chains` | `chain_id` | — | `name` (`UNIQUE`), `headquarters_city`, `sustainability_pledge` |
+| 2 | `hotel_branches` | `branch_id` | `chain_id` → `hotel_chains` | `name`, `city`, `state`, `address`, `latitude`, `longitude`, `star_rating` (`CHECK 1..5`), `eco_certified`, `gstin` |
+| 3 | `departments` | `dept_id` | `branch_id` → `hotel_branches` | `name`, `dept_type` (`ENUM`), `budget_inr` (`CHECK >= 0`), `UNIQUE(branch_id, dept_type)` |
+| 4 | `staff` | `staff_id` | `chain_id` → `hotel_chains`, `branch_id` → `hotel_branches`, `dept_id` → `departments` | `email` (`UNIQUE`), `password_hash`, `role` (`6-tier ENUM`), `employment_status` (`ACTIVE`/`ON_LEAVE`/`TERMINATED`), `salary_inr` (`CHECK > 0`) |
+| 5 | `room_types` | `room_type_id` | `branch_id` → `hotel_branches` | `type_name`, `base_price_inr` (`CHECK > 0`), `max_occupancy` (`CHECK 1..10`), `size_sqft`, `UNIQUE(branch_id, type_name)` |
+| 6 | `rooms` | `room_id` | `branch_id` → `hotel_branches`, `room_type_id` → `room_types` | `room_number`, `floor_num`, `status` (`AVAILABLE`/`OCCUPIED`/`DIRTY`/`MAINTENANCE`), `UNIQUE(branch_id, room_number)` |
+| 7 | `guests` | `guest_id` | — | `full_name`, `email` (`UNIQUE`), `password_hash` (`NULL` allowed for guest checkout), `phone`, `loyalty_tier` |
+| 8 | `bookings` | `booking_id` | `guest_id` → `guests`, `branch_id` → `hotel_branches`, `room_id` → `rooms`, `booked_by_staff_id` → `staff` | `check_in_date`, `check_out_date` (`CHECK check_out > check_in`), `eco_stay_opted`, `booking_channel` (`ONLINE`/`WALK_IN`/`PHONE`), `status` |
+| 9 | `invoices` | `invoice_id` | `booking_id` → `bookings` (`UNIQUE`) | `subtotal_inr`, `tax_inr`, `eco_discount_inr`, `grand_total_inr`, `advance_paid_inr`, `balance_due_inr`, `cancellation_fee_inr`, `refund_amount_inr`, `payment_status` |
+| 10 | `payments` | `payment_id` | `invoice_id` → `invoices`, `booking_id` → `bookings`, `recorded_by_staff_id` → `staff` | `amount_inr`, `payment_method` (`UPI`/`CARD`/`CASH`/`NET_BANKING`), `transaction_type` (`ADVANCE`/`SETTLEMENT`/`SERVICE_CHARGE`/`REFUND`), `paid_at` |
+| 11 | `restaurants` | `restaurant_id` | `branch_id` → `hotel_branches` | `name`, `cuisine_type`, `avg_cost_for_two_inr`, `opening_time`, `closing_time`, `total_tables`, `total_capacity`, `rating` |
+| 12 | `restaurant_tables` | `table_id` | `restaurant_id` → `restaurants` | `table_number`, `seating_capacity` (`CHECK 1..20`), `location_zone`, `UNIQUE(restaurant_id, table_number)` |
+| 13 | `table_reservations` | `reservation_id` | `restaurant_id` → `restaurants`, `table_id` → `restaurant_tables`, `guest_id` → `guests` | `reservation_date`, `time_slot`, `party_size` (`CHECK > 0`), `status`, `special_requests` |
+| 14 | `service_tasks` | `task_id` | `branch_id`, `room_id`, `dept_id`, `assigned_staff_id` | `task_type` (`HOUSEKEEPING`/`MAINTENANCE`/`ROOM_SERVICE`), `priority`, `status`, `notes`, `completed_at` |
+| 15 | `reviews` | `review_id` | `guest_id`, `branch_id`, `booking_id` (`UNIQUE`) | `rating` (`CHECK 1..5`), `comment`, `created_at` |
+| 16 | `payroll_records` | `payroll_id` | `staff_id` → `staff`, `branch_id` → `hotel_branches` | `pay_month`, `base_salary_inr`, `bonus_inr`, `deductions_inr`, `net_pay_inr`, `status` (`PENDING`/`PAID`), `UNIQUE(staff_id, pay_month)` |
+
+---
+
+## 4. Database Implementation (MySQL 8.0 Features) *(Rubric: 3 Marks)*
+
+- **Triggers (`backend/db/schema.sql`):**
+  1. `trg_booking_status_sync` (`AFTER UPDATE ON bookings`): Automatically updates `rooms.status = 'OCCUPIED'` on `CHECKED_IN`, and on `CHECKED_OUT` sets `rooms.status = 'DIRTY'` and auto-inserts a `HIGH` priority `HOUSEKEEPING` row into `service_tasks`.
+  2. `trg_booking_cancel_invoice` (`AFTER UPDATE ON bookings`): Automatically syncs `invoices.payment_status = 'REFUNDED'` when a booking is `CANCELLED`.
+- **Views (`backend/db/schema.sql`):**
+  1. `vw_ml_daily_occupancy`: Aggregates daily branch occupancy %, booking count, average value, daily revenue, and eco-stay ratio for the Scikit-Learn ML model.
+  2. `vw_branch_performance`: Joins `hotel_branches`, `rooms`, `bookings`, `invoices`, and `reviews` for branch KPIs.
+  3. `vw_branch_payroll_vs_revenue`: Compares branch payroll disbursements against gross branch revenue for fair-wage equity analysis.
+- **ACID Transactions & Concurrency Control:** All room bookings (`POST /api/bookings`, `POST /api/bookings/walk-in`) and table reservations (`POST /api/dining/reservations`) use `SELECT ... FOR UPDATE` inside `db_transaction()` to prevent double-booking race conditions.
+
+---
+
+## 5. SQL Query Implementation *(Rubric: 4 Marks)*
+
+All queries use raw parameterized `PyMySQL` (`%s` placeholders—zero ORM). Every analytics card in the UI includes a **"View SQL"** modal for viva inspection:
+
+1. **Haversine GPS Proximity Search (`discovery.py`):**
+   ```sql
+   SELECT hb.branch_id, hb.name, hb.city,
+          ROUND((6371 * ACOS(LEAST(1.0, COS(RADIANS(%s)) * COS(RADIANS(hb.latitude))
+          * COS(RADIANS(hb.longitude) - RADIANS(%s)) + SIN(RADIANS(%s)) * SIN(RADIANS(hb.latitude))))), 2) AS distance_km,
+          COALESCE(MIN(rt.base_price_inr), 0) AS starting_price_inr
+   FROM hotel_branches hb
+   LEFT JOIN room_types rt ON hb.branch_id = rt.branch_id
+   GROUP BY hb.branch_id
+   HAVING distance_km <= %s
+   ORDER BY distance_km ASC;
+   ```
+2. **High-Value Guests — Nested Subquery (`analytics.py`):**
+   ```sql
+   SELECT g.guest_id, g.full_name, g.loyalty_tier,
+          COUNT(b.booking_id) AS stay_count,
+          ROUND(SUM(i.grand_total_inr), 2) AS lifetime_spend_inr
+   FROM guests g
+   JOIN bookings b ON g.guest_id = b.guest_id
+   JOIN invoices i ON b.booking_id = i.booking_id
+   WHERE b.status != 'CANCELLED'
+   GROUP BY g.guest_id, g.full_name, g.loyalty_tier
+   HAVING lifetime_spend_inr > (
+       SELECT COALESCE(AVG(sub.guest_total), 0)
+       FROM (
+           SELECT SUM(i2.grand_total_inr) AS guest_total
+           FROM bookings b2
+           JOIN invoices i2 ON b2.booking_id = i2.booking_id
+           WHERE b2.status != 'CANCELLED'
+           GROUP BY b2.guest_id
+       ) sub
+   )
+   ORDER BY lifetime_spend_inr DESC LIMIT 10;
+   ```
+3. **Room Category Utilization — `LEFT JOIN` Aggregation (`analytics.py`):** Computes inventory count, total bookings, and `DATEDIFF(check_out_date, check_in_date)` room-nights sold per room type.
+4. **Branch Revenue & Peak Dining Slots (`analytics.py`):** Multi-table `JOIN` with `GROUP BY` and `ORDER BY` across `bookings`, `invoices`, and `table_reservations`.
+
+---
+
+## 6. Data Analytics, Societal Impact, ML & Architecture *(Rubric: 7 Marks)*
+
+### Sustainability & Societal Impact
+- **Eco-Stay Resource Conservation:** Guests opting into Eco-Stay receive an **8% discount** and skip daily linen changes, saving **140L water**, **8.5 kWh energy**, and **1.2 kg food waste** per room-night—tracked live from MySQL `bookings`.
+- **Fair-Wage Equity (`vw_branch_payroll_vs_revenue`):** Measures `payroll_to_revenue_pct` across branches to ensure sustainable staff compensation alongside branch profitability.
+
+### Machine Learning, Maps & Geospatial Stack
+- **90-Day Occupancy & Revenue Forecasting (`ml_engine.py`):** Trains a **Scikit-Learn `RandomForestRegressor`** directly on MySQL view `vw_ml_daily_occupancy` (`branch_id`, `star_rating`, `eco_certified`, `day_of_week`, `month_num`) to forecast 90-day occupancy & revenue and recommend dynamic pricing multipliers (`PATCH /api/analytics/apply-pricing`). Newly onboarded hotels with `< 14` days of history honestly display `"Collecting Real Hotel History (N/14 days)"` with zero fabricated data.
+- **Interactive Maps & Geocoding (`MapView.tsx`, `PartnerRegisterPage.tsx`):** Uses **Leaflet + OpenStreetMap** tiles with custom INR Price Pill markers (`₹6,300`) and **OpenStreetMap Nominatim** forward/reverse geocoding for smart address & GPS pin-picking.
+
+### 6-Tier Role-Based Access Control (RBAC) & Financial Flows
+| Role | Scope | Permissions |
+| :--- | :--- | :--- |
+| `PLATFORM_ADMIN` | All Chains & Branches | Platform-wide branches, hotel onboarding, room pricing, HR, payroll, cash register, analytics & ML |
+| `CHAIN_ADMIN` | Own `chain_id` | Own chain's branches, room pricing, HR, payroll, cash register, analytics & ML (`403` on other chains) |
+| `BRANCH_MANAGER` | Own `branch_id` | Read-only timeline, room pricing, HR, payroll, cash register, service tasks, branch analytics & ML |
+| `DEPT_HEAD` *(HR)* | Own `branch_id` | Hire & soft-terminate `FRONT_DESK`/`STAFF`, generate & pay monthly payroll, manage service tasks |
+| `FRONT_DESK` | Own `branch_id` | Front Desk Timeline, Walk-In/Phone bookings, Check-In/Out (early checkout supported), 80% balance collection |
+| `STAFF` | Own `branch_id` + `dept_id` | View & complete assigned department service tasks |
+
+---
+
+## 7. Demonstration & Viva Guide *(Rubric: 2 Marks)*
+
+### Local Setup & Run
+```bash
+# 1. Load MySQL Schema & Seed Data
+mysql -u root < backend/db/schema.sql
+cd backend && .venv/bin/python db/seed.py
+
+# 2. Start FastAPI Backend (Port 8000)
+.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+
+# 3. Start React Frontend (Port 5173)
+cd ../frontend && npm run dev
+```
+
+### Demo Credentials (Password for all: `demo1234`)
+| Portal | Role | Email |
+| :--- | :--- | :--- |
+| **Customer Portal** (`/login`) | Guest | `guest1@example.in` |
+| **ERP Portal** (`/erp/login`) | Platform Super Admin | `platform@staygrid.in` |
+| **ERP Portal** (`/erp/login`) | Chain Admin (Chain #1) | `admin@staygrid.in` |
+| **ERP Portal** (`/erp/login`) | Branch Manager | `manager@staygrid.in` |
+| **ERP Portal** (`/erp/login`) | Department Head (HR) | `depthead@staygrid.in` |
+| **ERP Portal** (`/erp/login`) | Front Desk | `frontdesk@staygrid.in` |
+| **ERP Portal** (`/erp/login`) | Staff | `staff@staygrid.in` |
+
+### Automated Verification
+- **Backend (`pytest`):** `19 passed` covering ACID booking overlap prevention, triggers, `422` validation, `429` rate limiting, `PAY_AT_HOTEL` 20% advance + `/settle`, `PLATFORM_ADMIN` vs `CHAIN_ADMIN` scoping, `DEPT_HEAD` HR/Payroll, and tiered cancellation fees.
+- **Frontend:** `npm run typecheck` (`0` errors) and `npm run build` (`vite build` passing).

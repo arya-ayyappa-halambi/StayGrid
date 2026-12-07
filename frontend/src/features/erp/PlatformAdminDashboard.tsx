@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Building2, CheckCircle2, IndianRupee, Leaf, PlusCircle, ShieldCheck, Trash2, Users, X } from "lucide-react";
+import { BarChart3, Building2, CheckCircle2, IndianRupee, Leaf, PlusCircle, Search, ShieldCheck, Trash2, Users, X } from "lucide-react";
+import { AnalyticsDashboardPage } from "../analytics/AnalyticsDashboardPage";
 import { apiRequest } from "../../shared/lib/apiClient";
 import { formatINR } from "../../shared/lib/currency";
 import { useAuthStore } from "../../shared/stores/authStore";
@@ -63,7 +64,9 @@ export function PlatformAdminDashboard({
   onSelectBranch?: (branchId: number | undefined) => void;
 }) {
   const { token } = useAuthStore();
-  const [tab, setTab] = useState<"partners" | "customers" | "revenue">("partners");
+  const [tab, setTab] = useState<"analytics" | "partners" | "customers" | "revenue">("analytics");
+  const [branchSearch, setBranchSearch] = useState("");
+  const [branchStatusFilter, setBranchStatusFilter] = useState<"ALL" | "ACTIVE" | "SUSPENDED">("ALL");
   const [chains, setChains] = useState<ChainRow[]>([]);
   const [branches, setBranches] = useState<BranchRow[]>([]);
   const [financials, setFinancials] = useState<PlatformFinancials | null>(null);
@@ -204,8 +207,39 @@ export function PlatformAdminDashboard({
         </div>
       )}
 
+      {financials && (
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <div className="border border-[#E5E5E0] bg-white p-4">
+            <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#52524E]">Platform GMV</span>
+            <p className="mt-1 text-xl font-light text-[#121212]">{formatINR(financials.total_gmv_inr)}</p>
+          </div>
+          <div className="border border-[#E5E5E0] bg-white p-4">
+            <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#15803D]">Platform Commission (8%)</span>
+            <p className="mt-1 text-xl font-light text-[#15803D]">{formatINR(financials.platform_commission_inr)}</p>
+          </div>
+          <div className="border border-[#E5E5E0] bg-white p-4">
+            <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#52524E]">Partner Portfolio</span>
+            <p className="mt-1 text-xl font-light text-[#121212]">
+              {branches.filter((b) => b.is_active).length} / {branches.length} Active
+            </p>
+          </div>
+          <div className="border border-[#E5E5E0] bg-white p-4">
+            <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#52524E]">Registered Guests</span>
+            <p className="mt-1 text-xl font-light text-[#121212]">{guests.length}</p>
+          </div>
+        </div>
+      )}
+
       {/* Tabs */}
       <div className="flex flex-wrap gap-2 border-b border-[#E5E5E0] pb-2">
+        <button
+          onClick={() => setTab("analytics")}
+          className={`flex items-center gap-1.5 px-4 py-2 text-xs font-semibold uppercase tracking-[0.06em] ${
+            tab === "analytics" ? "bg-[#121212] text-white" : "text-[#52524E] hover:text-[#121212]"
+          }`}
+        >
+          <BarChart3 className="h-4 w-4" /> Analytics &amp; Forecasts
+        </button>
         <button
           onClick={() => setTab("partners")}
           className={`flex items-center gap-1.5 px-4 py-2 text-xs font-semibold uppercase tracking-[0.06em] ${
@@ -232,6 +266,12 @@ export function PlatformAdminDashboard({
         </button>
       </div>
 
+      {tab === "analytics" && (
+        <div className="-mx-4 sm:-mx-6 lg:-mx-8">
+          <AnalyticsDashboardPage branchId={selectedBranchId} />
+        </div>
+      )}
+
       {tab === "partners" && (
         <div className="space-y-6">
           {/* Hotel Chains */}
@@ -252,6 +292,33 @@ export function PlatformAdminDashboard({
           </div>
 
           {/* All Branches Governance Table */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border border-[#E5E5E0] bg-white p-3">
+            <div className="flex flex-1 items-center gap-2 min-w-[220px]">
+              <Search className="h-4 w-4 text-[#52524E]" />
+              <input
+                value={branchSearch}
+                onChange={(e) => setBranchSearch(e.target.value)}
+                placeholder="Search property, city, or chain..."
+                className="w-full bg-transparent text-xs text-[#121212] focus:outline-none"
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              {(["ALL", "ACTIVE", "SUSPENDED"] as const).map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setBranchStatusFilter(st)}
+                  className={`px-3 py-1 text-[11px] font-semibold ${
+                    branchStatusFilter === st
+                      ? "bg-[#121212] text-white"
+                      : "border border-[#E5E5E0] bg-[#FBFBF9] text-[#52524E]"
+                  }`}
+                >
+                  {st}
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="overflow-hidden border border-[#E5E5E0] bg-white">
             <table className="w-full text-left text-xs">
               <thead className="bg-[#FBFBF9] text-[#52524E]">
@@ -265,7 +332,21 @@ export function PlatformAdminDashboard({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E5E5E0]">
-                {branches.map((b) => (
+                {branches
+                  .filter((b) => {
+                    const q = branchSearch.trim().toLowerCase();
+                    const matchesSearch =
+                      !q ||
+                      b.name.toLowerCase().includes(q) ||
+                      b.city.toLowerCase().includes(q) ||
+                      b.chain_name.toLowerCase().includes(q);
+                    const matchesStatus =
+                      branchStatusFilter === "ALL" ||
+                      (branchStatusFilter === "ACTIVE" && b.is_active) ||
+                      (branchStatusFilter === "SUSPENDED" && !b.is_active);
+                    return matchesSearch && matchesStatus;
+                  })
+                  .map((b) => (
                   <tr key={b.branch_id}>
                     <td className="px-4 py-3 font-bold text-[#121212]">
                       {b.name}

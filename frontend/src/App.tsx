@@ -11,7 +11,6 @@ import { ErpDashboardPage } from "./features/erp/ErpDashboardPage";
 import { PlatformAdminDashboard } from "./features/erp/PlatformAdminDashboard";
 import { ErpLoginPage } from "./features/erp/ErpLoginPage";
 import { PartnerRegisterPage } from "./features/erp/PartnerRegisterPage";
-import { AnalyticsDashboardPage } from "./features/analytics/AnalyticsDashboardPage";
 import { GuestAuthPage } from "./features/auth/GuestAuthPage";
 
 function CustomerPortal() {
@@ -41,9 +40,6 @@ function ErpPortalGuard() {
           selectedBranchId={platformBranchId}
           onSelectBranch={setPlatformBranchId}
         />
-        <div className="mt-8 border-t border-[#e5e5e5] pt-8">
-          <AnalyticsDashboardPage branchId={platformBranchId} />
-        </div>
       </main>
     );
   }

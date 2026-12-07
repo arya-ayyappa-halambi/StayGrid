@@ -59,3 +59,11 @@ def test_loyalty_discount_booking_code_and_lookup():
     assert len(rows) == 1
     assert rows[0]["booking_id"] == bk["booking_id"]
     assert rows[0]["loyalty_discount_inr"] == bk["loyalty_discount_inr"]
+
+    # Recommendations: 401 when logged out, personalized when logged in
+    assert client.get("/api/discovery/recommendations").status_code == 401
+    rec_resp = client.get("/api/discovery/recommendations", headers={"Authorization": f"Bearer {g_token}"})
+    assert rec_resp.status_code == 200
+    recs = rec_resp.json()["recommendations"]
+    assert len(recs) == 4
+    assert all("recommendation_reason" in r for r in recs)

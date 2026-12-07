@@ -7,8 +7,12 @@ import { MapView } from "../../shared/components/MapView";
 import { useBookingStore } from "../../shared/stores/bookingStore";
 import { useLocationStore } from "../../shared/stores/locationStore";
 import { useUIStore } from "../../shared/stores/uiStore";
+import { useAuthStore } from "../../shared/stores/authStore";
+
+type RecommendedHotel = HotelBranch & { recommendation_reason?: string };
 
 export function DiscoveryPage() {
+  const { user, token } = useAuthStore();
   const { city, lat, lng, ecoOnly, setCity, setGeo, setEcoOnly } = useLocationStore();
   const { checkIn, checkOut, guests, setDates, setGuests } = useBookingStore();
   const { discoveryMode, setDiscoveryMode, openHotelDetail, openDiningDetail } = useUIStore();
@@ -16,6 +20,7 @@ export function DiscoveryPage() {
   const [cities, setCities] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [hotels, setHotels] = useState<HotelBranch[]>([]);
+  const [recommendedHotels, setRecommendedHotels] = useState<RecommendedHotel[]>([]);
   const [restaurants, setRestaurants] = useState<RestaurantItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [gpsStatus, setGpsStatus] = useState<string | null>(null);
@@ -58,6 +63,16 @@ export function DiscoveryPage() {
     void fetchResults();
   }, [discoveryMode, city, lat, lng, ecoOnly, searchQuery]);
 
+  useEffect(() => {
+    if (!token || user?.role !== "GUEST") {
+      setRecommendedHotels([]);
+      return;
+    }
+    apiRequest<{ recommendations: RecommendedHotel[] }>("/api/discovery/recommendations", {}, token)
+      .then((res) => setRecommendedHotels(res.recommendations))
+      .catch(() => setRecommendedHotels([]));
+  }, [token, user?.role, user?.guest_id]);
+
   const handleUseGPS = () => {
     if (!navigator.geolocation) {
       setGpsStatus("Geolocation is not supported by your browser.");
@@ -95,8 +110,11 @@ export function DiscoveryPage() {
           ecoCertified: false,
         }));
 
-  const recommendedHotels = hotels.slice(0, 4);
-  const remainingHotels = hotels.length > 4 ? hotels.slice(4) : hotels;
+  const recIds = new Set(recommendedHotels.map((r) => r.branch_id));
+  const remainingHotels =
+    user?.role === "GUEST" && recommendedHotels.length > 0 && hotels.length > recommendedHotels.length
+      ? hotels.filter((h) => !recIds.has(h.branch_id))
+      : hotels;
 
   return (
     <div className="w-full px-4 py-5 sm:px-6 lg:px-8">
@@ -261,13 +279,13 @@ export function DiscoveryPage() {
         </section>
       ) : (
         <>
-          {/* Recommended For You Rail */}
-          {discoveryMode === "stays" && recommendedHotels.length > 0 && (
+          {/* Recommended For You Rail (Only when logged in as Guest, personalized from DB) */}
+          {discoveryMode === "stays" && user?.role === "GUEST" && recommendedHotels.length > 0 && (
             <section className="mb-7">
               <div className="mb-3 flex items-center gap-2">
                 <Sparkles className="h-4 w-4 text-[#15803D]" />
                 <h2 className="text-xs font-bold uppercase tracking-[0.12em] text-[#121212]">
-                  Recommended For You
+                  Recommended For You, {user.name.split(" ")[0]}
                 </h2>
               </div>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -299,6 +317,11 @@ export function DiscoveryPage() {
                         </span>
                       </div>
                       <h3 className="mt-1 text-base font-bold text-[#121212]">{h.name}</h3>
+                      {h.recommendation_reason && (
+                        <p className="mt-1 text-[11px] font-medium text-[#15803D]">
+                          {h.recommendation_reason}
+                        </p>
+                      )}
                       <p className="mt-2 text-sm font-bold text-[#121212]">
                         {formatINR(h.starting_price_inr)}{" "}
                         <span className="text-xs font-normal text-[#52524E]">/night</span>

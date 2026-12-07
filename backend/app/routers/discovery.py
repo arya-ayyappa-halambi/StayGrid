@@ -4,7 +4,8 @@ live room availability, and hotel details.
 """
 
 from typing import Optional
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
+from app.auth import AuthUser, require_authenticated_guest
 from app.database import db_readonly
 
 router = APIRouter(prefix="/api/discovery", tags=["discovery"])
@@ -192,3 +193,72 @@ def list_cities():
     with db_readonly() as cur:
         cur.execute("SELECT DISTINCT city FROM hotel_branches WHERE is_active = TRUE ORDER BY city ASC")
         return {"cities": [r["city"] for r in cur.fetchall()]}
+
+
+@router.get("/recommendations")
+def get_personalized_recommendations(user: AuthUser = Depends(require_authenticated_guest)):
+    with db_readonly() as cur:
+        cur.execute(
+            """
+            SELECT hb.city,
+                   COUNT(*) AS visits,
+                   AVG(CASE WHEN b.eco_stay_opted THEN 1.0 ELSE 0.0 END) AS eco_ratio
+            FROM bookings b
+            JOIN hotel_branches hb ON b.branch_id = hb.branch_id
+            WHERE b.guest_id = %s AND b.status != 'CANCELLED'
+            GROUP BY hb.city
+            ORDER BY visits DESC
+            """,
+            (user.guest_id,),
+        )
+        history = cur.fetchall()
+        preferred_cities = {r["city"] for r in history}
+        eco_pref = any(float(r["eco_ratio"] or 0) >= 0.5 for r in history)
+
+        cur.execute(
+            """
+            SELECT hb.branch_id, hb.name, hb.city, hb.state, hb.address,
+                   CAST(hb.latitude AS DOUBLE) AS latitude,
+                   CAST(hb.longitude AS DOUBLE) AS longitude,
+                   hb.star_rating, hb.eco_certified, hb.image_url,
+                   hc.name AS chain_name,
+                   COALESCE(MIN(rt.base_price_inr), 0) AS starting_price_inr,
+                   ROUND(COALESCE(AVG(rev.rating), 0), 1) AS avg_rating,
+                   COUNT(DISTINCT rev.review_id) AS review_count
+            FROM hotel_branches hb
+            JOIN hotel_chains hc ON hb.chain_id = hc.chain_id
+            LEFT JOIN room_types rt ON hb.branch_id = rt.branch_id
+            LEFT JOIN reviews rev ON hb.branch_id = rev.branch_id
+            WHERE hb.is_active = TRUE
+              AND hb.property_type IN ('STAY_ONLY', 'STAY_AND_DINING')
+            GROUP BY hb.branch_id, hb.name, hb.city, hb.state, hb.address,
+                     hb.latitude, hb.longitude, hb.star_rating, hb.eco_certified,
+                     hb.image_url, hc.name
+            """
+        )
+        all_hotels = cur.fetchall()
+
+        scored = []
+        for h in all_hotels:
+            h["starting_price_inr"] = float(h["starting_price_inr"] or 0)
+            h["avg_rating"] = float(h["avg_rating"] or 0)
+            h["eco_certified"] = bool(h["eco_certified"])
+
+            score = h["avg_rating"]
+            reasons = []
+            if h["city"] in preferred_cities:
+                score += 3.0
+                reasons.append(f"Based on your {h['city']} stays")
+            if eco_pref and h["eco_certified"]:
+                score += 2.0
+                reasons.append("Matches your Eco-Stay preference")
+            if not reasons:
+                reasons.append("Top-rated for your profile" if history else "Curated for new members")
+
+            h["recommendation_reason"] = reasons[0]
+            scored.append((score, h))
+
+        scored.sort(key=lambda x: x[0], reverse=True)
+        top_4 = [item[1] for item in scored[:4]]
+
+    return {"recommendations": top_4}

@@ -301,7 +301,7 @@ export function ErpDashboardPage() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-[1440px] space-y-6 px-4 py-5 sm:px-8">
+    <div className="w-full space-y-6 px-4 py-5 sm:px-6 lg:px-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-light text-[#121212]">Internal Hotel ERP Operations</h1>

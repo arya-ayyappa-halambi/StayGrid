@@ -66,7 +66,7 @@ export function AnalyticsDashboardPage({ branchId }: { branchId?: number }) {
   }, [branchId, token]);
 
   return (
-    <div className="mx-auto w-full max-w-[1440px] space-y-8 px-4 py-5 sm:px-8">
+    <div className="w-full space-y-8 px-4 py-5 sm:px-6 lg:px-8">
       <div>
         <h1 className="text-2xl font-bold text-slate-900">Executive Analytics, Sustainability & ML Forecast</h1>
         <p className="text-sm text-slate-500">

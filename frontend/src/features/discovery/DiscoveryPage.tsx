@@ -93,9 +93,10 @@ export function DiscoveryPage() {
         }));
 
   const recommendedHotels = hotels.slice(0, 4);
+  const remainingHotels = hotels.length > 4 ? hotels.slice(4) : hotels;
 
   return (
-    <div className="mx-auto w-full max-w-[1440px] px-4 py-5 sm:px-8">
+    <div className="w-full px-4 py-5 sm:px-6 lg:px-8">
       {/* Editorial Hero & Floating Search Dock */}
       <section className="mb-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
@@ -307,7 +308,7 @@ export function DiscoveryPage() {
               </div>
             ) : discoveryMode === "stays" ? (
               <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                {hotels.map((hotel) => (
+                {remainingHotels.map((hotel) => (
                   <div
                     key={hotel.branch_id}
                     onClick={() => openHotelDetail(hotel.branch_id)}

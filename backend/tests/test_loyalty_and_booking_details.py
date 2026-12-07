@@ -67,3 +67,56 @@ def test_loyalty_discount_booking_code_and_lookup():
     recs = rec_resp.json()["recommendations"]
     assert len(recs) == 4
     assert all("recommendation_reason" in r for r in recs)
+
+
+def test_guest_analytics_and_chain_scoped_analytics():
+    reset_rate_limits()
+    # Guest personal analytics: 401 when logged out, live SQL fields when logged in
+    assert client.get("/api/bookings/my-analytics").status_code == 401
+    g_login = client.post(
+        "/api/auth/guest/login",
+        json={"email": "guest1@example.in", "password": "demo1234"},
+    )
+    assert g_login.status_code == 200
+    g_token = g_login.json()["token"]
+
+    ga_resp = client.get(
+        "/api/bookings/my-analytics",
+        headers={"Authorization": f"Bearer {g_token}"},
+    )
+    assert ga_resp.status_code == 200
+    ga = ga_resp.json()
+    for key in (
+        "total_stays",
+        "total_nights",
+        "total_dining",
+        "total_spend_inr",
+        "total_savings_inr",
+        "water_saved_liters",
+        "energy_saved_kwh",
+        "loyalty_tier",
+        "next_tier",
+        "progress_pct",
+        "amount_to_next_tier_inr",
+        "city_breakdown",
+    ):
+        assert key in ga
+
+    # Chain admin scoped analytics & staff roster (excluding PLATFORM_ADMIN)
+    c_login = client.post(
+        "/api/auth/staff/login",
+        json={"email": "admin@staygrid.in", "password": "demo1234"},
+    )
+    assert c_login.status_code == 200
+    c_token = c_login.json()["token"]
+    c_headers = {"Authorization": f"Bearer {c_token}"}
+
+    rubric_resp = client.get("/api/analytics/rubric-insights", headers=c_headers)
+    assert rubric_resp.status_code == 200
+    assert "insights" in rubric_resp.json()
+    assert len(rubric_resp.json()["insights"]) > 0
+
+    staff_resp = client.get("/api/operations/departments?branch_id=1", headers=c_headers)
+    assert staff_resp.status_code == 200
+    roles = {s["role"] for s in staff_resp.json()["staff"]}
+    assert "PLATFORM_ADMIN" not in roles

@@ -171,7 +171,7 @@ def get_departments_and_staff(
                    CAST(s.salary_inr AS DOUBLE) AS salary_inr
             FROM staff s
             JOIN departments d ON s.dept_id = d.dept_id
-            WHERE s.branch_id = %s {status_filter}
+            WHERE s.branch_id = %s AND s.role != 'PLATFORM_ADMIN' {status_filter}
             ORDER BY s.employment_status ASC, s.role ASC, s.full_name ASC
             """,
             tuple(params),

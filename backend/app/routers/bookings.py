@@ -406,6 +406,82 @@ def get_my_bookings(guest_id: int = 1, user: AuthUser = Depends(require_authenti
     }
 
 
+@router.get("/my-analytics")
+def get_my_personal_analytics(user: AuthUser = Depends(require_authenticated_guest)):
+    with db_readonly() as cur:
+        cur.execute("SELECT loyalty_tier FROM guests WHERE guest_id = %s", (user.guest_id,))
+        g_row = cur.fetchone()
+        tier = g_row["loyalty_tier"] if g_row else "BRONZE"
+
+        cur.execute(
+            """
+            SELECT
+                COUNT(b.booking_id) AS total_stays,
+                COALESCE(SUM(DATEDIFF(b.check_out_date, b.check_in_date)), 0) AS total_nights,
+                ROUND(COALESCE(SUM(i.grand_total_inr), 0), 2) AS total_spend_inr,
+                ROUND(COALESCE(SUM(i.eco_discount_inr + i.loyalty_discount_inr), 0), 2) AS total_savings_inr,
+                COALESCE(SUM(CASE WHEN b.eco_stay_opted THEN DATEDIFF(b.check_out_date, b.check_in_date) * 140 ELSE 0 END), 0) AS water_saved_liters,
+                COALESCE(SUM(CASE WHEN b.eco_stay_opted THEN DATEDIFF(b.check_out_date, b.check_in_date) * 8.5 ELSE 0 END), 0) AS energy_saved_kwh
+            FROM bookings b
+            JOIN invoices i ON b.booking_id = i.booking_id
+            WHERE b.guest_id = %s AND b.status != 'CANCELLED'
+            """,
+            (user.guest_id,),
+        )
+        stay_stats = cur.fetchone()
+
+        cur.execute(
+            "SELECT COUNT(*) AS total_dining FROM table_reservations WHERE guest_id = %s AND status != 'CANCELLED'",
+            (user.guest_id,),
+        )
+        total_dining = int(cur.fetchone()["total_dining"] or 0)
+
+        cur.execute(
+            """
+            SELECT hb.city, COUNT(*) AS stays, ROUND(SUM(i.grand_total_inr), 2) AS spend_inr
+            FROM bookings b
+            JOIN hotel_branches hb ON b.branch_id = hb.branch_id
+            JOIN invoices i ON b.booking_id = i.booking_id
+            WHERE b.guest_id = %s AND b.status != 'CANCELLED'
+            GROUP BY hb.city
+            ORDER BY stays DESC, spend_inr DESC
+            LIMIT 5
+            """,
+            (user.guest_id,),
+        )
+        city_breakdown = cur.fetchall()
+        for c in city_breakdown:
+            c["spend_inr"] = float(c["spend_inr"] or 0)
+
+    spend = float(stay_stats["total_spend_inr"] or 0)
+    if tier == "BRONZE":
+        next_tier, next_threshold = "SILVER", 25000.0
+    elif tier == "SILVER":
+        next_tier, next_threshold = "GOLD", 75000.0
+    elif tier == "GOLD":
+        next_tier, next_threshold = "PLATINUM", 150000.0
+    else:
+        next_tier, next_threshold = "MAX_TIER", 150000.0
+
+    progress_pct = min(100, round((spend / next_threshold) * 100, 1)) if next_threshold > 0 else 100
+    amount_to_next = max(0.0, round(next_threshold - spend, 2)) if next_tier != "MAX_TIER" else 0.0
+
+    return {
+        "total_stays": int(stay_stats["total_stays"] or 0),
+        "total_nights": int(stay_stats["total_nights"] or 0),
+        "total_dining": total_dining,
+        "total_spend_inr": spend,
+        "total_savings_inr": float(stay_stats["total_savings_inr"] or 0),
+        "water_saved_liters": float(stay_stats["water_saved_liters"] or 0),
+        "energy_saved_kwh": float(stay_stats["energy_saved_kwh"] or 0),
+        "loyalty_tier": tier,
+        "next_tier": next_tier,
+        "progress_pct": progress_pct,
+        "amount_to_next_tier_inr": amount_to_next,
+        "city_breakdown": city_breakdown,
+    }
+
+
 @router.get("/lookup")
 def lookup_booking(code: Optional[str] = Query(default=None), email: Optional[str] = Query(default=None)):
     if not code and not email:

@@ -109,6 +109,7 @@ def get_rubric_insights(
     user: AuthUser = Depends(require_roles(*ANALYTICS_ROLES)),
 ):
     scoped_branch = _enforce_analytics_scope(user, branch_id)
+    chain_scope = user.chain_id if (user.role == "CHAIN_ADMIN" and scoped_branch is None) else None
     with db_readonly() as cur:
         if scoped_branch is not None:
             q1 = SQL_REVENUE_BY_BRANCH.format(branch_filter="WHERE hb.branch_id = %s")
@@ -125,6 +126,22 @@ def get_rubric_insights(
             cur.execute(q4, (scoped_branch,))
             dining_peak_slots = cur.fetchall()
             cur.execute(q5, (scoped_branch,))
+            payroll_vs_revenue = cur.fetchall()
+        elif chain_scope is not None:
+            q1 = SQL_REVENUE_BY_BRANCH.format(branch_filter="WHERE hb.chain_id = %s")
+            q2 = SQL_HIGH_VALUE_GUESTS.format(and_branch="AND b.branch_id IN (SELECT branch_id FROM hotel_branches WHERE chain_id = %s)")
+            q3 = SQL_ROOM_UTILIZATION.format(branch_filter="WHERE rt.branch_id IN (SELECT branch_id FROM hotel_branches WHERE chain_id = %s)")
+            q4 = SQL_DINING_PEAK_SLOTS.format(and_branch="AND rest.branch_id IN (SELECT branch_id FROM hotel_branches WHERE chain_id = %s)")
+            q5 = SQL_PAYROLL_VS_REVENUE.format(branch_filter="WHERE branch_id IN (SELECT branch_id FROM hotel_branches WHERE chain_id = %s)")
+            cur.execute(q1, (chain_scope,))
+            revenue_by_branch = cur.fetchall()
+            cur.execute(q2, (chain_scope,))
+            high_value_guests = cur.fetchall()
+            cur.execute(q3, (chain_scope,))
+            room_utilization = cur.fetchall()
+            cur.execute(q4, (chain_scope,))
+            dining_peak_slots = cur.fetchall()
+            cur.execute(q5, (chain_scope,))
             payroll_vs_revenue = cur.fetchall()
         else:
             q1 = SQL_REVENUE_BY_BRANCH.format(branch_filter="")
@@ -190,9 +207,17 @@ def get_sustainability_metrics(
     user: AuthUser = Depends(require_roles(*ANALYTICS_ROLES)),
 ):
     scoped_branch = _enforce_analytics_scope(user, branch_id)
+    chain_scope = user.chain_id if (user.role == "CHAIN_ADMIN" and scoped_branch is None) else None
     with db_readonly() as cur:
-        where_sql = "WHERE hb.branch_id = %s" if scoped_branch is not None else ""
-        params = (scoped_branch,) if scoped_branch is not None else ()
+        if scoped_branch is not None:
+            where_sql = "WHERE hb.branch_id = %s"
+            params: tuple = (scoped_branch,)
+        elif chain_scope is not None:
+            where_sql = "WHERE hb.chain_id = %s"
+            params = (chain_scope,)
+        else:
+            where_sql = ""
+            params = ()
         cur.execute(
             f"""
             SELECT hb.branch_id, hb.name AS branch_name, hb.city, hb.eco_certified,

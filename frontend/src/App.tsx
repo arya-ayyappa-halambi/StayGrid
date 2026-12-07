@@ -29,6 +29,7 @@ function CustomerPortal() {
 function ErpPortalGuard() {
   const { user } = useAuthStore();
   const [platformBranchId, setPlatformBranchId] = useState<number | undefined>(undefined);
+  const [erpBranchId, setErpBranchId] = useState<number>(user?.branch_id ?? 1);
 
   if (!user || user.role === "GUEST") {
     return <Navigate to="/erp/login" replace />;
@@ -47,12 +48,13 @@ function ErpPortalGuard() {
     );
   }
   const isManagerOrAdmin = user.role === "BRANCH_MANAGER" || user.role === "CHAIN_ADMIN";
+  const activeBranchId = user.role === "CHAIN_ADMIN" ? erpBranchId : (user.branch_id ?? 1);
   return (
     <main className="pb-12">
-      <ErpDashboardPage />
+      <ErpDashboardPage selectedBranchId={activeBranchId} onBranchChange={setErpBranchId} />
       {isManagerOrAdmin && (
         <div className="mt-8 border-t border-[#e5e5e5] pt-8">
-          <AnalyticsDashboardPage branchId={user.branch_id ?? 1} />
+          <AnalyticsDashboardPage branchId={activeBranchId} />
         </div>
       )}
     </main>

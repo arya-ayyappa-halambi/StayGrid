@@ -89,7 +89,13 @@ interface PayrollRecord {
   paid_at: string | null;
 }
 
-export function ErpDashboardPage() {
+export function ErpDashboardPage({
+  selectedBranchId,
+  onBranchChange,
+}: {
+  selectedBranchId?: number;
+  onBranchChange?: (id: number) => void;
+} = {}) {
   const { token, user } = useAuthStore();
   const role = user?.role ?? "STAFF";
   const isPlatformAdmin = role === "PLATFORM_ADMIN";
@@ -115,7 +121,12 @@ export function ErpDashboardPage() {
     ? "departments"
     : "tasks";
 
-  const [branchId, setBranchId] = useState<number>(user?.branch_id ?? 1);
+  const [internalBranchId, setInternalBranchId] = useState<number>(user?.branch_id ?? 1);
+  const branchId = selectedBranchId ?? internalBranchId;
+  const setBranchId = (id: number) => {
+    setInternalBranchId(id);
+    onBranchChange?.(id);
+  };
   const [branches, setBranches] = useState<BranchOption[]>([]);
   const [subTab, setSubTab] = useState<"timeline" | "departments" | "tasks" | "ledger" | "payroll" | "pricing" | "hostdesk">(defaultTab);
   const [hostDeskRest, setHostDeskRest] = useState<{ restaurant_id: number; name: string; cuisine_type: string } | null>(null);

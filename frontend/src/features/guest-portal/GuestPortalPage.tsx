@@ -1,5 +1,20 @@
 import { useEffect, useState } from "react";
-import { Award, ChevronDown, ChevronUp, FileText, Leaf, MessageSquarePlus, Search, UtensilsCrossed, XCircle } from "lucide-react";
+import { Award, ChevronDown, ChevronUp, Droplets, FileText, Leaf, MapPin, MessageSquarePlus, Search, UtensilsCrossed, XCircle, Zap } from "lucide-react";
+
+interface GuestAnalytics {
+  total_stays: number;
+  total_nights: number;
+  total_dining: number;
+  total_spend_inr: number;
+  total_savings_inr: number;
+  water_saved_liters: number;
+  energy_saved_kwh: number;
+  loyalty_tier: string;
+  next_tier: string;
+  progress_pct: number;
+  amount_to_next_tier_inr: number;
+  city_breakdown: Array<{ city: string; stays: number; spend_inr: number }>;
+}
 import { BookingRecord, TableReservationRecord } from "../../shared/contracts";
 import { apiRequest } from "../../shared/lib/apiClient";
 import { formatINR } from "../../shared/lib/currency";
@@ -12,6 +27,7 @@ export function GuestPortalPage() {
   const [bookings, setBookings] = useState<BookingRecord[]>([]);
   const [guestSummary, setGuestSummary] = useState<{ full_name: string; email: string; loyalty_tier: string; lifetime_spend_inr: number } | null>(null);
   const [reservations, setReservations] = useState<TableReservationRecord[]>([]);
+  const [analytics, setAnalytics] = useState<GuestAnalytics | null>(null);
   const [lookupQuery, setLookupQuery] = useState("");
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [cancelTarget, setCancelTarget] = useState<BookingRecord | null>(null);
@@ -23,17 +39,19 @@ export function GuestPortalPage() {
   const loadData = async () => {
     if (!token || user?.role !== "GUEST") return;
     const gId = user.guest_id ?? lastGuestId ?? 1;
-    const [bRes, dRes] = await Promise.all([
+    const [bRes, dRes, aRes] = await Promise.all([
       apiRequest<{ guest?: { full_name: string; email: string; loyalty_tier: string; lifetime_spend_inr: number }; bookings: BookingRecord[] }>(
         `/api/bookings/my?guest_id=${gId}`,
         {},
         token
       ),
       apiRequest<{ reservations: TableReservationRecord[] }>(`/api/dining/reservations/my?guest_id=${gId}`, {}, token),
+      apiRequest<GuestAnalytics>(`/api/bookings/my-analytics`, {}, token),
     ]);
     if (bRes.guest) setGuestSummary(bRes.guest);
     setBookings(bRes.bookings);
     setReservations(dRes.reservations);
+    setAnalytics(aRes);
   };
 
   useEffect(() => {
@@ -118,6 +136,87 @@ export function GuestPortalPage() {
           </div>
         )}
       </div>
+
+      {analytics && (
+        <section className="space-y-4 border border-[#E5E5E0] bg-white p-5">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E5E5E0] pb-4">
+            <div>
+              <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#52524E]">
+                Personal Travel &amp; Loyalty Analytics
+              </span>
+              <h2 className="text-base font-semibold text-[#121212]">
+                {analytics.loyalty_tier} Tier Progress
+              </h2>
+            </div>
+            <div className="min-w-[240px] flex-1 max-w-md space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-[#121212]">
+                  {analytics.next_tier === analytics.loyalty_tier
+                    ? "Top Platinum Tier Unlocked"
+                    : `${formatINR(analytics.amount_to_next_tier_inr)} to ${analytics.next_tier}`}
+                </span>
+                <span className="font-bold text-[#B45309]">{analytics.progress_pct}%</span>
+              </div>
+              <div className="h-2 w-full overflow-hidden bg-[#F4F3EE]">
+                <div
+                  className="h-full bg-[#B45309] transition-all"
+                  style={{ width: `${Math.min(100, Math.max(0, analytics.progress_pct))}%` }}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="border border-[#E5E5E0] bg-[#FBFBF9] p-3">
+              <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#52524E]">Completed &amp; Active Stays</p>
+              <p className="mt-1 text-xl font-light text-[#121212]">{analytics.total_stays}</p>
+              <p className="text-[11px] text-[#52524E]">{analytics.total_nights} nights booked</p>
+            </div>
+            <div className="border border-[#E5E5E0] bg-[#FBFBF9] p-3">
+              <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#52524E]">Dining Reservations</p>
+              <p className="mt-1 text-xl font-light text-[#121212]">{analytics.total_dining}</p>
+              <p className="text-[11px] text-[#52524E]">Confirmed / completed tables</p>
+            </div>
+            <div className="border border-[#E5E5E0] bg-[#FBFBF9] p-3">
+              <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#52524E]">Total Spend &amp; Savings</p>
+              <p className="mt-1 text-xl font-light text-[#121212]">{formatINR(analytics.total_spend_inr)}</p>
+              <p className="text-[11px] font-semibold text-[#15803D]">
+                Saved {formatINR(analytics.total_savings_inr)} via offers &amp; eco
+              </p>
+            </div>
+            <div className="border border-[#E5E5E0] bg-[#FBFBF9] p-3">
+              <p className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[#15803D]">
+                <Leaf className="h-3 w-3" /> Eco Impact
+              </p>
+              <div className="mt-1 flex items-center gap-3 text-xs font-semibold text-[#121212]">
+                <span className="flex items-center gap-1">
+                  <Droplets className="h-3.5 w-3.5 text-sky-600" /> {analytics.water_saved_liters.toFixed(0)} L
+                </span>
+                <span className="flex items-center gap-1">
+                  <Zap className="h-3.5 w-3.5 text-amber-600" /> {analytics.energy_saved_kwh.toFixed(1)} kWh
+                </span>
+              </div>
+              <p className="mt-0.5 text-[11px] text-[#52524E]">Saved from green stays</p>
+            </div>
+          </div>
+
+          {analytics.city_breakdown.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <span className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[#52524E]">
+                <MapPin className="h-3 w-3" /> Cities Visited:
+              </span>
+              {analytics.city_breakdown.map((c) => (
+                <span
+                  key={c.city}
+                  className="border border-[#E5E5E0] bg-[#FBFBF9] px-2.5 py-1 text-[11px] font-medium text-[#121212]"
+                >
+                  {c.city} ({c.stays} {c.stays === 1 ? "stay" : "stays"} • {formatINR(c.spend_inr)})
+                </span>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Find Booking by Reference or Email */}
       <form onSubmit={(e) => void handleLookup(e)} className="flex gap-2 border border-[#E5E5E0] bg-white p-2">

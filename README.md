@@ -20,43 +20,245 @@ StayGrid unifies **External Guest Discovery, Booking & Dining** with **Internal 
 
 ## 2. ER Model & Database Design *(Rubric: 4 Marks)*
 
+### Complete Entity-Relationship Diagram (With Attributes, Keys & Cardinalities)
+
 ```mermaid
 erDiagram
-    HOTEL_CHAINS ||--o{ HOTEL_BRANCHES : owns
-    HOTEL_CHAINS ||--o{ STAFF : employs_chain_admin
-    HOTEL_BRANCHES ||--o{ DEPARTMENTS : contains
-    HOTEL_BRANCHES ||--o{ ROOM_TYPES : offers
-    HOTEL_BRANCHES ||--o{ ROOMS : houses
-    HOTEL_BRANCHES ||--o{ RESTAURANTS : operates
-    HOTEL_BRANCHES ||--o{ BOOKINGS : receives
-    HOTEL_BRANCHES ||--o{ SERVICE_TASKS : schedules
-    HOTEL_BRANCHES ||--o{ REVIEWS : collects
-    HOTEL_BRANCHES ||--o{ PAYROLL_RECORDS : disburses
+    HOTEL_CHAINS {
+        int chain_id PK
+        varchar name UK
+        varchar headquarters_city
+        varchar sustainability_pledge
+        timestamp created_at
+    }
 
-    DEPARTMENTS ||--o{ STAFF : assigns
-    DEPARTMENTS ||--o{ SERVICE_TASKS : owns
+    HOTEL_BRANCHES {
+        int branch_id PK
+        int chain_id FK
+        varchar name
+        varchar city
+        varchar state
+        varchar address
+        decimal latitude
+        decimal longitude
+        tinyint star_rating
+        boolean eco_certified
+        boolean is_active
+        varchar gstin
+    }
 
-    ROOM_TYPES ||--o{ ROOMS : categorizes
-    ROOMS ||--o{ BOOKINGS : reserved_in
-    ROOMS ||--o{ SERVICE_TASKS : targets
+    DEPARTMENTS {
+        int dept_id PK
+        int branch_id FK
+        varchar name
+        enum dept_type UK
+        decimal budget_inr
+    }
 
-    GUESTS ||--o{ BOOKINGS : places
-    GUESTS ||--o{ TABLE_RESERVATIONS : books
-    GUESTS ||--o{ REVIEWS : writes
+    STAFF {
+        int staff_id PK
+        int chain_id FK
+        int branch_id FK
+        int dept_id FK
+        varchar full_name
+        varchar email UK
+        varchar password_hash
+        enum role
+        enum employment_status
+        time shift_start
+        time shift_end
+        decimal salary_inr
+        timestamp terminated_at
+    }
 
-    BOOKINGS ||--|| INVOICES : generates
-    BOOKINGS ||--o| REVIEWS : rated_by
-    INVOICES ||--o{ PAYMENTS : settled_via
-    BOOKINGS ||--o{ PAYMENTS : tracks
-    STAFF ||--o{ BOOKINGS : records_walkin
-    STAFF ||--o{ PAYMENTS : collects
-    STAFF ||--o{ SERVICE_TASKS : assigned_to
-    STAFF ||--o{ PAYROLL_RECORDS : receives
+    ROOM_TYPES {
+        int room_type_id PK
+        int branch_id FK
+        varchar type_name UK
+        decimal base_price_inr
+        tinyint max_occupancy
+        json amenities_json
+        int size_sqft
+    }
 
-    RESTAURANTS ||--o{ RESTAURANT_TABLES : has
-    RESTAURANTS ||--o{ TABLE_RESERVATIONS : hosts
-    RESTAURANT_TABLES ||--o{ TABLE_RESERVATIONS : allocated_for
+    ROOMS {
+        int room_id PK
+        int branch_id FK
+        int room_type_id FK
+        varchar room_number UK
+        tinyint floor_num
+        enum status
+    }
+
+    GUESTS {
+        int guest_id PK
+        varchar full_name
+        varchar email UK
+        varchar password_hash
+        varchar phone
+        enum loyalty_tier
+        timestamp created_at
+    }
+
+    BOOKINGS {
+        int booking_id PK
+        int guest_id FK
+        int branch_id FK
+        int room_id FK
+        int booked_by_staff_id FK
+        date check_in_date
+        date check_out_date
+        tinyint num_guests
+        boolean eco_stay_opted
+        decimal total_amount_inr
+        enum booking_channel
+        enum status
+        timestamp created_at
+    }
+
+    INVOICES {
+        int invoice_id PK
+        int booking_id FK,UK
+        decimal subtotal_inr
+        decimal eco_discount_inr
+        decimal loyalty_discount_inr
+        decimal tax_inr
+        decimal grand_total_inr
+        decimal advance_paid_inr
+        decimal balance_due_inr
+        decimal cancellation_fee_inr
+        decimal refund_amount_inr
+        enum payment_status
+        timestamp issued_at
+    }
+
+    PAYMENTS {
+        int payment_id PK
+        int invoice_id FK
+        int booking_id FK
+        int recorded_by_staff_id FK
+        decimal amount_inr
+        enum payment_method
+        enum transaction_type
+        timestamp paid_at
+    }
+
+    RESTAURANTS {
+        int restaurant_id PK
+        int branch_id FK
+        varchar name
+        varchar cuisine_type
+        decimal avg_cost_for_two_inr
+        time opening_time
+        time closing_time
+        int total_tables
+        int total_capacity
+        decimal rating
+    }
+
+    RESTAURANT_TABLES {
+        int table_id PK
+        int restaurant_id FK
+        varchar table_number UK
+        tinyint seating_capacity
+        enum location_zone
+    }
+
+    TABLE_RESERVATIONS {
+        int reservation_id PK
+        int restaurant_id FK
+        int table_id FK
+        int guest_id FK
+        date reservation_date
+        varchar time_slot
+        tinyint party_size
+        enum status
+        varchar special_requests
+    }
+
+    SERVICE_TASKS {
+        int task_id PK
+        int branch_id FK
+        int room_id FK
+        int dept_id FK
+        int assigned_staff_id FK
+        enum task_type
+        enum priority
+        enum status
+        varchar notes
+        timestamp completed_at
+    }
+
+    REVIEWS {
+        int review_id PK
+        int guest_id FK
+        int branch_id FK
+        int booking_id FK,UK
+        tinyint rating
+        text comment
+        timestamp created_at
+    }
+
+    PAYROLL_RECORDS {
+        int payroll_id PK
+        int staff_id FK
+        int branch_id FK
+        varchar pay_month UK
+        decimal base_salary_inr
+        decimal bonus_inr
+        decimal deductions_inr
+        decimal net_pay_inr
+        enum status
+        timestamp paid_at
+    }
+
+    %% Identifying (Existence-Dependent / Weak) & Non-Identifying Relationships
+    HOTEL_CHAINS ||--|{ HOTEL_BRANCHES : "owns (1:N, total)"
+    HOTEL_CHAINS ||--o{ STAFF : "employs_chain_admin (1:N, partial)"
+    HOTEL_BRANCHES ||--|{ DEPARTMENTS : "contains (1:N, total)"
+    HOTEL_BRANCHES ||--|{ ROOM_TYPES : "defines (1:N, total)"
+    HOTEL_BRANCHES ||--|{ ROOMS : "houses (1:N, total)"
+    HOTEL_BRANCHES ||--o{ RESTAURANTS : "operates (1:N, partial)"
+    HOTEL_BRANCHES ||--o{ BOOKINGS : "receives (1:N, partial)"
+    HOTEL_BRANCHES ||--o{ SERVICE_TASKS : "schedules (1:N, partial)"
+    HOTEL_BRANCHES ||--o{ REVIEWS : "collects (1:N, partial)"
+    HOTEL_BRANCHES ||--o{ PAYROLL_RECORDS : "disburses (1:N, partial)"
+
+    DEPARTMENTS ||--o{ STAFF : "employs (1:N, partial)"
+    DEPARTMENTS ||--o{ SERVICE_TASKS : "owns_tasks (1:N, partial)"
+
+    ROOM_TYPES ||--|{ ROOMS : "categorizes (1:N, total)"
+    ROOMS ||--o{ BOOKINGS : "reserved_in (1:N, partial)"
+    ROOMS ||--o{ SERVICE_TASKS : "serviced_by (1:N, partial)"
+
+    GUESTS ||--o{ BOOKINGS : "places (1:N, partial)"
+    GUESTS ||--o{ TABLE_RESERVATIONS : "reserves (1:N, partial)"
+    GUESTS ||--o{ REVIEWS : "authors (1:N, partial)"
+
+    BOOKINGS ||--|| INVOICES : "generates (1:1, total)"
+    BOOKINGS ||--o| REVIEWS : "rated_by (1:0..1, partial)"
+    BOOKINGS ||--o{ PAYMENTS : "tracks (1:N, partial)"
+    INVOICES ||--|{ PAYMENTS : "settled_via (1:N, total)"
+
+    STAFF ||--o{ BOOKINGS : "records_walkin (1:N, partial)"
+    STAFF ||--o{ PAYMENTS : "collects (1:N, partial)"
+    STAFF ||--o{ SERVICE_TASKS : "assigned_to (1:N, partial)"
+    STAFF ||--|{ PAYROLL_RECORDS : "receives (1:N, total)"
+
+    RESTAURANTS ||--|{ RESTAURANT_TABLES : "contains (1:N, total)"
+    RESTAURANTS ||--o{ TABLE_RESERVATIONS : "hosts (1:N, partial)"
+    RESTAURANT_TABLES ||--o{ TABLE_RESERVATIONS : "allocated_for (1:N, partial)"
 ```
+
+### DBMS Syllabus ER Concepts Applied
+| ER Concept | Implementation in StayGrid |
+| :--- | :--- |
+| **Strong (Independent) Entities** | `HOTEL_CHAINS`, `GUESTS` (exist independently without a parent foreign key). |
+| **Weak / Dependent Entities** | `INVOICES` (dependent on `BOOKINGS`), `PAYMENTS` (dependent on `INVOICES`), `REVIEWS` (dependent on `BOOKINGS`), `ROOMS` (dependent on `HOTEL_BRANCHES` & `ROOM_TYPES`), `RESTAURANT_TABLES` (dependent on `RESTAURANTS`), `PAYROLL_RECORDS` (dependent on `STAFF`), `DEPARTMENTS` (dependent on `HOTEL_BRANCHES`). |
+| **Associative (M:N Resolution) Entities** | `BOOKINGS` resolves the Many-to-Many (`M:N`) relationship between `GUESTS` and `ROOMS`; `TABLE_RESERVATIONS` resolves `M:N` between `GUESTS` and `RESTAURANT_TABLES`. |
+| **Key & Candidate Attributes** | Primary Keys (`PK`), Foreign Keys (`FK`), and Unique Candidate Keys (`UK`) such as `guests.email`, `staff.email`, `(branch_id, room_number)`, `(staff_id, pay_month)`. |
+| **Composite & Derived Attributes** | Composite location (`address`, `city`, `state`, `latitude`, `longitude`); Derived attributes (`booking_code = SG-YYYY-XXXXXX`, `net_pay_inr = base + bonus - deductions`, `grand_total_inr`, `balance_due_inr`). |
+| **Cardinality & Participation** | `1:1` (`BOOKINGS`–`INVOICES`, total participation `\|\|--\|\|`), `1:0..1` (`BOOKINGS`–`REVIEWS`, partial `\|\|--o\|`), `1:N` total (`HOTEL_BRANCHES`–`ROOMS`, `\|\|--\|{`), and `1:N` partial (`GUESTS`–`BOOKINGS`, `\|\|--o{`). |
 
 ---
 

@@ -20,7 +20,104 @@ StayGrid unifies **External Guest Discovery, Booking & Dining** with **Internal 
 
 ## 2. ER Model & Database Design *(Rubric: 4 Marks)*
 
-### Complete Entity-Relationship Diagram (With Attributes, Keys & Cardinalities)
+### Textbook Chen Notation ER Diagram (Entities, Relationships & Attribute Ovals)
+> **Chen Symbol Legend (DBMS 3rd Sem Standard):**  
+> • **Rectangle** `[ENTITY]` = Strong Entity  
+> • **Double-Bordered Rectangle** `[[WEAK ENTITY]]` = Weak / Dependent Entity  
+> • **Diamond** `{relationship}` = Relationship (`1`, `N`, `M` cardinalities on edges)  
+> • **Oval / Pill** `([attribute])` = Attribute (`PK:` = Key Attribute, `UK:` = Candidate Key)  
+> • **Double-Bordered Oval** `((attribute))` = Derived / Multivalued Attribute
+
+```mermaid
+flowchart TB
+    %% Strong Entities
+    HC["HOTEL_CHAINS"]
+    HB["HOTEL_BRANCHES"]
+    G["GUESTS"]
+    REST["RESTAURANTS"]
+
+    %% Weak / Dependent Entities
+    DEPT[["DEPARTMENTS"]]
+    STAFF[["STAFF"]]
+    RT[["ROOM_TYPES"]]
+    RM[["ROOMS"]]
+    BK[["BOOKINGS"]]
+    INV[["INVOICES"]]
+    PAY[["PAYMENTS"]]
+    TBL[["RESTAURANT_TABLES"]]
+    TR[["TABLE_RESERVATIONS"]]
+    TASK[["SERVICE_TASKS"]]
+    REV[["REVIEWS"]]
+    PR[["PAYROLL_RECORDS"]]
+
+    %% Key & Attribute Ovals (Representative Syllabus Attributes)
+    HC_PK(["PK: chain_id"]) --- HC
+    HC_NAME(["UK: name"]) --- HC
+    HC_HQ(["hq_city"]) --- HC
+
+    HB_PK(["PK: branch_id"]) --- HB
+    HB_NAME(["name"]) --- HB
+    HB_LOC(["city, state, lat, lng"]) --- HB
+    HB_ECO(["eco_certified, is_active"]) --- HB
+
+    G_PK(["PK: guest_id"]) --- G
+    G_EMAIL(["UK: email"]) --- G
+    G_TIER(["loyalty_tier"]) --- G
+
+    BK_PK(["PK: booking_id"]) --- BK
+    BK_CODE(("booking_code [derived]")) --- BK
+    BK_DATES(["check_in, check_out"]) --- BK
+    BK_CH(["booking_channel"]) --- BK
+
+    INV_PK(["PK: invoice_id"]) --- INV
+    INV_TOT(("grand_total, balance_due [derived]")) --- INV
+    INV_FEE(["cancellation_fee, refund_amount"]) --- INV
+
+    PAY_PK(["PK: payment_id"]) --- PAY
+    PAY_METH(["payment_method, tx_type"]) --- PAY
+
+    ST_PK(["PK: staff_id"]) --- STAFF
+    ST_ROLE(["role, employment_status"]) --- STAFF
+
+    PR_PK(["PK: payroll_id"]) --- PR
+    PR_NET(("net_pay_inr [derived]")) --- PR
+
+    %% Relationships (Diamonds with 1:N / 1:1 / M:N Cardinalities)
+    R_OWNS{"owns"}
+    R_HAS_DEPT{"contains"}
+    R_DEFINES{"defines"}
+    R_CAT{"categorizes"}
+    R_EMPLOYS{"employs"}
+    R_PLACES{"places"}
+    R_RESERVES_RM{"allocated"}
+    R_GEN{"generates"}
+    R_SETTLES{"settled_via"}
+    R_RATED{"rated_by"}
+    R_OPERATES{"operates"}
+    R_HAS_TBL{"contains"}
+    R_BOOKS_TBL{"reserves"}
+    R_SCHED{"schedules"}
+    R_RECEIVES_PAY{"receives"}
+
+    HC ---|"1"| R_OWNS ---|"N"| HB
+    HB ---|"1"| R_HAS_DEPT ---|"N"| DEPT
+    HB ---|"1"| R_DEFINES ---|"N"| RT
+    RT ---|"1"| R_CAT ---|"N"| RM
+    DEPT ---|"1"| R_EMPLOYS ---|"N"| STAFF
+    G ---|"1"| R_PLACES ---|"N"| BK
+    RM ---|"1"| R_RESERVES_RM ---|"N"| BK
+    BK ---|"1"| R_GEN ---|"1"| INV
+    INV ---|"1"| R_SETTLES ---|"N"| PAY
+    BK ---|"1"| R_RATED ---|"0..1"| REV
+    HB ---|"1"| R_OPERATES ---|"N"| REST
+    REST ---|"1"| R_HAS_TBL ---|"N"| TBL
+    G ---|"1"| R_BOOKS_TBL ---|"N"| TR
+    TBL ---|"1"| R_BOOKS_TBL
+    HB ---|"1"| R_SCHED ---|"N"| TASK
+    STAFF ---|"1"| R_RECEIVES_PAY ---|"N"| PR
+```
+
+### Complete Crow's-Foot ER Diagram (All 16 Entities & Full Attribute Lists)
 
 ```mermaid
 erDiagram

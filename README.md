@@ -2,19 +2,46 @@
 
 **Course:** Database Management Systems (`26CS3IPDBM`) — Micro Project (AAT)  
 **Repository:** https://github.com/arya-ayyappa-halambi/StayGrid  
-**Tech Stack:** MySQL 8.0 (Raw Parameterized `PyMySQL`, Triggers, Views, ACID Transactions) • FastAPI • Scikit-Learn (`RandomForestRegressor`) • React 18 + TypeScript + Tailwind CSS • Leaflet + OpenStreetMap + Nominatim
+**Tech Stack:** MySQL 8.0 (Raw Parameterized `PyMySQL`, Triggers, Views, `SELECT ... FOR UPDATE` ACID Transactions) • FastAPI • Scikit-Learn (`RandomForestRegressor`) • React 18 + TypeScript + Tailwind CSS • Leaflet + OpenStreetMap + Nominatim
+
+---
+
+## 26CS3IPDBM Evaluation Rubric Map (25 Marks)
+
+| Rubric Criterion | Marks | Section | Key Deliverables in StayGrid |
+| :--- | :---: | :--- | :--- |
+| **Problem Definition & Requirements Analysis** | **2** | [Section 1](#1-problem-definition--requirements-analysis-rubric-2-marks) | Unified OLTP + OLAP scope, 3 property types (`STAY_ONLY`, `DINING_ONLY`, `STAY_AND_DINING`), 7-role RBAC & data requirements |
+| **ER Model & Database Design** | **4** | [Section 2](#2-er-model--database-design-rubric-4-marks) | Textbook **Chen Notation ER Diagram** + complete **16-Entity Crow's-Foot ER Diagram** with PKs, FKs, UKs & cardinalities |
+| **Normalization & Relational Schema** | **3** | [Section 3](#3-normalization--relational-schema-up-to-3nf-rubric-3-marks) | **1NF → 2NF → 3NF** proofs with Functional Dependencies, **Relational Schema Diagram**, and 16-table constraint catalog |
+| **Database Implementation** | **3** | [Section 4](#4-database-implementation-mysql-80-features-rubric-3-marks) | MySQL 8.0 DDL (`CHECK`, `UNIQUE`, `FK`), **2 Triggers**, **3 Views**, `SELECT ... FOR UPDATE` locking, seeded multi-chain dataset |
+| **SQL Query Implementation** | **4** | [Section 5](#5-sql-query-implementation-rubric-4-marks) | Raw parameterized `PyMySQL` (`JOIN`, `LEFT JOIN`, `GROUP BY/HAVING`, nested subqueries, Haversine GPS, `DATEDIFF`) |
+| **Data Analytics, Insights & Sustainability** | **7** | [Section 6](#6-data-analytics-societal-impact-ml--architecture-rubric-7-marks) | 5 SQL Insights ("View SQL"), Eco-Stay Audit Trail (`140L` water / `8.5kWh` / `1.2kg` food), Fair-Wage Equity, Guest Analytics, Multi-Dimensional ML Forecast |
+| **Demonstration & Viva** | **2** | [Section 7](#7-demonstration--viva-guide-rubric-2-marks) | 7-role live demo script, PPT slide outline, `26 passed` automated `pytest` matrix, and `0`-error TypeScript build |
 
 ---
 
 ## 1. Problem Definition & Requirements Analysis *(Rubric: 2 Marks)*
 
 ### Problem Statement
-Hospitality chains operating multiple hotel branches and in-house restaurants struggle with fragmented systems: guest-facing booking portals are disconnected from internal Front Desk timelines, housekeeping turn-over queues, HR/payroll, and cash registers. This leads to double-bookings, stale room availability, untracked walk-in cash settlements, and blind pricing decisions.
+Hospitality chains operating multiple hotel branches and in-house restaurants suffer from disconnected operational tools: guest-facing booking portals are isolated from internal Front Desk timelines, restaurant host desks, housekeeping turn-over queues, HR/payroll, and cash registers. This causes double-bookings, stale room/table availability, untracked walk-in cash settlements, and blind pricing decisions.
 
-### Scope & Objectives
-StayGrid unifies **External Guest Discovery, Booking & Dining** with **Internal 6-Tier Hotel ERP Operations** on a single **16-table 3NF MySQL 8.0** database:
-- **Customer Portal (`/`):** Hyperlocal GPS, text, & city-based hotel/restaurant discovery across 3 property types (`STAY_ONLY`, `DINING_ONLY`, `STAY_AND_DINING`), real-time room & table availability, login-gated booking & payment simulation (`UPI`, `CARD`, `PAY_AT_HOTEL` 20% advance + 80% balance due), Eco-Stay 8% discount, SQL-backed personalized **"Recommended For You"**, **Personal Travel & Loyalty Analytics** (`/trips`), tiered cancellation fees/refunds, and verified reviews.
-- **Partner & Employee ERP Portal (`/erp`, `/partner/register`):** Atomic multi-branch hotel onboarding, role-scoped **Analytics & ML Forecasts** landing tab, Front Desk Gantt room timeline with trigger-driven Check-In/Out, Restaurant Host Desk (`CONFIRMED → SEATED → COMPLETED`), Walk-In/Phone bookings, Cash/UPI/Card ledger & balance settlement, dedicated **Staff Roster** (Hire/Soft-Terminate), 3NF Payroll, **Room Pricing & Inventory** (create room categories & add rooms), and **Platform Super Admin HQ**.
+### Scope & Functional Requirements
+StayGrid unifies **Customer Discovery, Booking & Fine Dining** with **Internal Enterprise Hotel ERP Operations** on a single **16-table 3NF MySQL 8.0** database:
+- **3 Property Types:** Supports `STAY_ONLY` (transit/boutique hotels), `DINING_ONLY` (standalone restaurants), and `STAY_AND_DINING` (full-service hotels with in-house restaurants).
+- **Customer Portal (`/`, `/trips`):**
+  - Hyperlocal GPS, text, & city-based discovery across all 3 property types with interactive Leaflet map & INR price pins.
+  - Real-time room & table availability with **login-gated booking** and payment simulation (`UPI`, `CARD`, `PAY_AT_HOTEL` 20% advance + 80% balance due).
+  - SQL-backed **"Recommended For You"** (personalized from visited cities, Eco-Stay preference & ratings) and **Personal Travel & Loyalty Analytics** (`BRONZE → SILVER → GOLD → PLATINUM`).
+  - Eco-Stay 8% discount, tiered cancellation fees/refunds, and verified post-stay reviews.
+- **Enterprise ERP Portal (`/erp`, `/partner/register`):**
+  - **7-Profile Access Control:** `GUEST` + 6-tier Staff RBAC (`PLATFORM_ADMIN`, `CHAIN_ADMIN`, `BRANCH_MANAGER`, `DEPT_HEAD`, `FRONT_DESK`, `STAFF`).
+  - **Executive Analytics & ML Landing Tab:** Multi-dimensional `RandomForestRegressor` forecasting (Daily 90d, Monthly 12m, Day-of-Week, Seasonal, Locality & Peers), actionable pricing multipliers, and traceable Eco-Stay audit trail.
+  - **Front Desk & Dining Host Desk:** Gantt room timeline with trigger-driven Check-In/Out, Walk-In/Phone bookings, table seating lifecycle (`CONFIRMED → SEATED → COMPLETED`), and Cash/UPI/Card balance settlement.
+  - **HR, Payroll & Inventory:** Dedicated **Staff Roster** (Hire/Soft-Terminate), 3NF monthly **Payroll**, **Room Pricing & Inventory** (add room categories & physical rooms), and **Platform HQ** governance.
+
+### Data Requirements
+1. **Transactional Integrity (OLTP):** Zero double-booking of rooms or restaurant tables under concurrent requests; atomic invoice + payment + loyalty tracking; automated housekeeping task generation on checkout.
+2. **Analytical & ML Readiness (OLAP):** Real-time MySQL Views (`vw_ml_daily_occupancy`, `vw_branch_performance`, `vw_branch_payroll_vs_revenue`) feeding Scikit-Learn models and SQL insight dashboards with zero hardcoded metrics.
 
 ---
 
@@ -139,6 +166,7 @@ erDiagram
         decimal latitude
         decimal longitude
         tinyint star_rating
+        enum property_type
         boolean eco_certified
         boolean is_active
         varchar gstin
@@ -410,12 +438,16 @@ flowchart LR
     PR -->|"FK branch_id (CASCADE)"| HB
 ```
 
-### Normalization Justification (1NF → 2NF → 3NF)
+### Normalization Justification (1NF → 2NF → 3NF) & Functional Dependencies
 
-All **16 tables** are normalized to **Third Normal Form (3NF)**:
-- **1NF:** All columns hold atomic values (e.g., `room_number`, `time_slot`, `pay_month`); repeating room amenities are stored cleanly per `room_type_id`.
-- **2NF:** Every table uses a single-column surrogate Primary Key (`AUTO_INCREMENT`), eliminating partial dependencies.
-- **3NF:** Non-key attributes depend *only* on the Primary Key (e.g., `base_price_inr` and `max_occupancy` live in `room_types`, not `rooms`; `city` and `latitude/longitude` live in `hotel_branches`, not `bookings`; `subtotal_inr`, `tax_inr`, `cancellation_fee_inr` live in `invoices`, not `bookings`).
+All **16 tables** are strictly normalized to **Third Normal Form (3NF)**:
+- **First Normal Form (1NF):** Every attribute is atomic (no repeating groups or multi-valued columns). Composite locations are split into `address`, `city`, `state`, `latitude`, `longitude`; room numbers (`101`, `102`) and dining time slots (`19:30`) are atomic rows.
+- **Second Normal Form (2NF):** Every table has a single-column surrogate Primary Key (`AUTO_INCREMENT`), eliminating partial dependencies on composite keys. Natural uniqueness is enforced via composite `UNIQUE` constraints (`(branch_id, dept_type)`, `(branch_id, room_number)`, `(restaurant_id, table_number)`, `(staff_id, pay_month)`).
+- **Third Normal Form (3NF):** Zero transitive dependencies (`Non-Key → Non-Key`). Every non-key attribute depends *only* on the table's Primary Key:
+  - `room_types`: `room_type_id → {type_name, base_price_inr, max_occupancy, size_sqft}` is separated from `rooms` (`room_id → {room_type_id, room_number, status}`), preventing price duplication across rooms of the same category.
+  - `invoices`: `booking_id → {subtotal_inr, eco_discount_inr, loyalty_discount_inr, tax_inr, grand_total_inr, advance_paid_inr, balance_due_inr}` is separated from `bookings` and `payments` (`payment_id → {amount_inr, payment_method, transaction_type}`), isolating financial settlement from reservation dates.
+  - `hotel_chains` & `hotel_branches`: `chain_id → {headquarters_city, sustainability_pledge}` is separated from `branch_id → {city, latitude, longitude, star_rating, property_type}`, avoiding chain-level update anomalies.
+  - `payroll_records`: `payroll_id → {staff_id, pay_month, base_salary_inr, bonus_inr, deductions_inr, net_pay_inr, status}` stores monthly salary snapshots without duplicating staff profile data.
 
 | # | Table Name | Primary Key | Foreign Keys | Key Attributes & Constraints |
 | :--- | :--- | :--- | :--- | :--- |
@@ -512,15 +544,31 @@ All queries use raw parameterized `PyMySQL` (`%s` placeholders—zero ORM). Ever
 - **Role-Scoped ERP & Room Inventory (`operations.py`):** `CHAIN_ADMIN` and `BRANCH_MANAGER` land directly on **Analytics & Forecasts**, with dedicated **Departments**, **Staff Roster**, **Service Tasks**, **Money Flow**, **Payroll**, and **Room Pricing & Inventory** (`POST /api/operations/room-types`, `POST /api/operations/room-types/{id}/rooms`) tabs.
 - **Interactive Maps & Geocoding (`MapView.tsx`, `PartnerRegisterPage.tsx`):** Uses **Leaflet + OpenStreetMap** tiles with custom INR Price Pill markers (`₹6,300`) and **OpenStreetMap Nominatim** forward/reverse geocoding for smart address & GPS pin-picking.
 
-### 6-Tier Role-Based Access Control (RBAC) & Financial Flows
-| Role | Scope | Permissions |
+### System Architecture Overview
+
+```mermaid
+flowchart LR
+    UI["React 18 + TypeScript + Tailwind\n(Discovery, Map, Guest Portal, 6-Tier ERP, Analytics)"]
+    API["FastAPI REST API\n(JWT + Role/Branch/Chain RBAC Guards)"]
+    DB[("MySQL 8.0\n16 Tables (3NF) • 2 Triggers • 3 Views • ACID Locks")]
+    ML["Scikit-Learn RandomForestRegressor\n(Daily 90d, Monthly 12m, DoW, Season, Locality)"]
+
+    UI <-->|"JSON + Bearer JWT"| API
+    API <-->|"Raw Parameterized PyMySQL"| DB
+    DB -->|"vw_ml_daily_occupancy"| ML
+    ML -->|"Forecasts & Multipliers"| API
+```
+
+### 7-Profile Role-Based Access Control (RBAC) Matrix
+| Profile / Role | Scope | Permissions & Functional Access |
 | :--- | :--- | :--- |
-| `PLATFORM_ADMIN` | All Chains & Branches | Platform-wide branches, hotel onboarding, room pricing, HR, payroll, cash register, analytics & ML |
-| `CHAIN_ADMIN` | Own `chain_id` | Own chain's branches, room pricing, HR, payroll, cash register, analytics & ML (`403` on other chains) |
-| `BRANCH_MANAGER` | Own `branch_id` | Read-only timeline, room pricing, HR, payroll, cash register, service tasks, branch analytics & ML |
-| `DEPT_HEAD` *(HR)* | Own `branch_id` | Hire & soft-terminate `FRONT_DESK`/`STAFF`, generate & pay monthly payroll, manage service tasks |
-| `FRONT_DESK` | Own `branch_id` | Front Desk Timeline, Walk-In/Phone bookings, Check-In/Out (early checkout supported), 80% balance collection |
-| `STAFF` | Own `branch_id` + `dept_id` | View & complete assigned department service tasks |
+| `GUEST` | Own `guest_id` | Discovery (Stays/Dining/Map), personalized recommendations, room & table bookings, personal travel & loyalty analytics, reviews (`403` on ERP) |
+| `PLATFORM_ADMIN` | All Chains & Branches | Platform GMV/commissions, partner chain creation, branch suspend/activate & Eco-Cert toggle, guest tier override, platform-wide analytics & ML |
+| `CHAIN_ADMIN` | Own `chain_id` | Own chain's branches, chain/branch analytics & ML, room pricing & inventory, HR & payroll (`403` on other chains & walk-in desk) |
+| `BRANCH_MANAGER` | Own `branch_id` | Branch analytics & ML, room pricing & inventory, HR (hire/terminate), payroll, cash register, service tasks, read-only timeline (`403` on other branches) |
+| `DEPT_HEAD` *(HR)* | Own `branch_id` | Hire & soft-terminate `FRONT_DESK`/`STAFF`, generate & mark payroll paid, manage service tasks (`403` on analytics & room pricing) |
+| `FRONT_DESK` | Own `branch_id` | Front Desk Gantt timeline, Walk-In/Phone bookings, Check-In/Out, 80% balance collection, Restaurant Host Desk (`SEATED`/`COMPLETED`), (`403` on HR/payroll/analytics) |
+| `STAFF` | Own `branch_id` + `dept_id` | View & complete assigned department service tasks (`HOUSEKEEPING`, `MAINTENANCE`, `ROOM_SERVICE`), (`403` on HR/payroll/ledger/analytics) |
 
 ---
 
@@ -536,20 +584,26 @@ cd backend && .venv/bin/python db/seed.py
 .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 
 # 3. Start React Frontend (Port 5173)
-cd ../frontend && npm run dev
+cd ../frontend && npm run dev -- --port 5173
 ```
 
-### Demo Credentials (Password for all: `demo1234`)
-| Portal | Role | Email |
-| :--- | :--- | :--- |
-| **Customer Portal** (`/login`) | Guest | `guest1@example.in` |
-| **ERP Portal** (`/erp/login`) | Platform Super Admin | `platform@staygrid.in` |
-| **ERP Portal** (`/erp/login`) | Chain Admin (Chain #1) | `admin@staygrid.in` |
-| **ERP Portal** (`/erp/login`) | Branch Manager | `manager@staygrid.in` |
-| **ERP Portal** (`/erp/login`) | Department Head (HR) | `depthead@staygrid.in` |
-| **ERP Portal** (`/erp/login`) | Front Desk | `frontdesk@staygrid.in` |
-| **ERP Portal** (`/erp/login`) | Staff | `staff@staygrid.in` |
+### Demo Profile Credentials (Password for all: `demo1234`)
+| Portal | Role / Profile | Email | Primary Demo Showcase |
+| :--- | :--- | :--- | :--- |
+| **Customer Portal** (`/login`) | `GUEST` (`PLATINUM`) | `guest1@example.in` | Personalized Recommendations, Eco-Stay Booking, Loyalty & Travel Analytics (`/trips`) |
+| **ERP Portal** (`/erp/login`) | `PLATFORM_ADMIN` | `platform@staygrid.in` | Platform GMV KPIs, Partner Governance, Platform-Wide ML Forecasts |
+| **ERP Portal** (`/erp/login`) | `CHAIN_ADMIN` | `admin@staygrid.in` | Chain-Scoped ML Forecasts (Daily/Monthly/DoW/Season/Locality), Room Inventory |
+| **ERP Portal** (`/erp/login`) | `BRANCH_MANAGER` | `manager@staygrid.in` | Branch ML Forecasts, Eco Audit Trail, HR & Payroll |
+| **ERP Portal** (`/erp/login`) | `DEPT_HEAD` *(HR)* | `depthead@staygrid.in` | Staff Roster Hiring/Termination & Monthly Payroll Disbursement |
+| **ERP Portal** (`/erp/login`) | `FRONT_DESK` | `frontdesk@staygrid.in` | Walk-In Booking, Check-In/Out (Housekeeping Trigger), Restaurant Host Desk |
+| **ERP Portal** (`/erp/login`) | `STAFF` | `staff@staygrid.in` | Department Service Task Completion |
+
+### 5-Minute Live Demo & PPT Walkthrough Script
+1. **Architecture & 3NF Schema (1 min):** Present the Chen ER Diagram, 16-table 3NF Normalization, and `SELECT ... FOR UPDATE` overlap prevention.
+2. **Customer Flow (1 min):** Log in as `guest1@example.in` → show **"Recommended For You"**, filter `STAYS` vs `DINING` vs `MAP VIEW`, book an Eco-Stay room (8% discount), and inspect **Personal Travel & Loyalty Analytics** in `/trips`.
+3. **Triggers & Operations (1.5 min):** Log in as `frontdesk@staygrid.in` → Check-Out a room to fire `trg_booking_status_sync` (room turns `DIRTY` + auto-creates `HOUSEKEEPING` task) → log in as `staff@staygrid.in` to complete the task.
+4. **Analytics, Sustainability & ML (1.5 min):** Log in as `admin@staygrid.in` or `manager@staygrid.in` → inspect **90d / 12m / Day-of-Week / Seasonal / Locality ML Forecasts**, click **Trace Real Eco Bookings** to prove live SQL resource savings, open **"View SQL"** on Rubric Insights, and switch to `platform@staygrid.in` for Platform HQ.
 
 ### Automated Verification
-- **Backend (`pytest`):** `25 passed` covering ACID booking overlap prevention, triggers, `422` validation, `429` rate limiting, `PAY_AT_HOTEL` 20% advance + `/settle`, `PLATFORM_ADMIN` vs `CHAIN_ADMIN` scoping, `DEPT_HEAD` HR/Payroll, tiered cancellation fees, 3 property types, dining host desk, guest personal analytics, personalized recommendations, and multi-dimensional ML forecasting.
+- **Backend (`pytest`):** `26 passed` covering all **7 profiles' login & RBAC matrix**, ACID booking overlap prevention, triggers, `422` validation, `429` rate limiting, `PAY_AT_HOTEL` 20% advance + `/settle`, `PLATFORM_ADMIN` vs `CHAIN_ADMIN` scoping, `DEPT_HEAD` HR/Payroll, tiered cancellation fees, 3 property types, dining host desk, guest personal analytics, personalized recommendations, and multi-dimensional ML forecasting.
 - **Frontend:** `npm run typecheck` (`0` errors) and `npm run build` (`vite build` passing).

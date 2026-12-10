@@ -416,6 +416,8 @@ export function AnalyticsDashboardPage({ branchId }: { branchId?: number }) {
                                   ? "bg-emerald-100 text-emerald-800"
                                   : loc.demand_signal === "PROMO"
                                   ? "bg-amber-100 text-amber-800"
+                                  : loc.demand_signal === "COLLECTING"
+                                  ? "bg-slate-200 text-slate-600"
                                   : "bg-slate-100 text-slate-700"
                               }`}
                             >

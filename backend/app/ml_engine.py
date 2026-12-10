@@ -36,18 +36,18 @@ def _add_months(year: int, month: int, offset: int) -> tuple[int, int]:
 
 def generate_90_day_forecast(branch_id: Optional[int] = None) -> dict:
     with db_readonly() as cur:
-        query = """
+        base_query = """
             SELECT branch_id, star_rating, eco_certified, stay_date,
                    day_of_week, month_num, occupancy_pct,
                    avg_booking_value_inr, daily_revenue_inr, total_rooms
             FROM vw_ml_daily_occupancy
         """
-        params = []
+        cur.execute(base_query)
+        all_rows = cur.fetchall()
         if branch_id is not None:
-            query += " WHERE branch_id = %s"
-            params.append(branch_id)
-        cur.execute(query, tuple(params))
-        rows = cur.fetchall()
+            rows = [r for r in all_rows if int(r["branch_id"]) == int(branch_id)]
+        else:
+            rows = all_rows
 
     if not rows or len(rows) < 14:
         return {
@@ -89,6 +89,30 @@ def generate_90_day_forecast(branch_id: Optional[int] = None) -> dict:
     occ_model.fit(X, y_occ)
     rev_model.fit(X, y_rev)
     r2_score = round(float(occ_model.score(X, y_occ)), 3)
+
+    # Portfolio-wide peer model (so Locality & Peers predicts each peer branch from its own real history)
+    all_df = pd.DataFrame(all_rows)
+    for col in [
+        "branch_id",
+        "star_rating",
+        "eco_certified",
+        "day_of_week",
+        "month_num",
+        "occupancy_pct",
+        "avg_booking_value_inr",
+        "daily_revenue_inr",
+        "total_rooms",
+    ]:
+        all_df[col] = pd.to_numeric(all_df[col], errors="coerce").fillna(0.0)
+    peer_day_counts = all_df.groupby("branch_id").size().to_dict()
+    if branch_id is None:
+        peer_occ_model = occ_model
+        peer_rev_model = rev_model
+    else:
+        peer_occ_model = RandomForestRegressor(n_estimators=60, max_depth=8, random_state=42)
+        peer_rev_model = RandomForestRegressor(n_estimators=60, max_depth=8, random_state=42)
+        peer_occ_model.fit(all_df[features].values, all_df["occupancy_pct"].values)
+        peer_rev_model.fit(all_df[features].values, all_df["daily_revenue_inr"].values)
 
     ref = df.groupby("branch_id").first().reset_index()
     if branch_id is not None:
@@ -187,7 +211,7 @@ def generate_90_day_forecast(branch_id: Optional[int] = None) -> dict:
         f_date = today + timedelta(days=offset)
         mysql_dow = ((f_date.weekday() + 1) % 7) + 1
         x_pred = np.array([[b_id_val, stars_val, eco_val, mysql_dow, f_date.month]])
-        pred_occ = float(np.clip(occ_model.predict(x_pred)[0], 15.0, 98.0))
+        pred_occ = float(np.clip(occ_model.predict(x_pred)[0], 0.0, 100.0))
         pred_rev = float(max(0.0, rev_model.predict(x_pred)[0]))
 
         if pred_occ >= 78.0:
@@ -245,7 +269,7 @@ def generate_90_day_forecast(branch_id: Optional[int] = None) -> dict:
         m_revs = []
         for dow in range(1, 8):
             x_m = np.array([[b_id_val, stars_val, eco_val, dow, mo]])
-            m_occs.append(float(np.clip(occ_model.predict(x_m)[0], 15.0, 98.0)))
+            m_occs.append(float(np.clip(occ_model.predict(x_m)[0], 0.0, 100.0)))
             m_revs.append(float(max(0.0, rev_model.predict(x_m)[0])))
         avg_m_occ = round(sum(m_occs) / 7.0, 1)
         proj_m_rev = round((sum(m_revs) / 7.0) * days_in_mo, 0)
@@ -277,7 +301,7 @@ def generate_90_day_forecast(branch_id: Optional[int] = None) -> dict:
         for mo in months:
             for dow in range(1, 8):
                 x_s = np.array([[b_id_val, stars_val, eco_val, dow, mo]])
-                s_occs.append(float(np.clip(occ_model.predict(x_s)[0], 15.0, 98.0)))
+                s_occs.append(float(np.clip(occ_model.predict(x_s)[0], 0.0, 100.0)))
                 s_revs.append(float(max(0.0, rev_model.predict(x_s)[0])))
         avg_s_occ = round(sum(s_occs) / len(s_occs), 1)
         avg_s_rev = round(sum(s_revs) / len(s_revs), 0)
@@ -299,24 +323,30 @@ def generate_90_day_forecast(branch_id: Optional[int] = None) -> dict:
             "strategy": s_strategy,
         })
 
-    # 5. Locality / city comparison (using ML 30d prediction when branch has data, else historical baseline)
+    # 5. Locality / city comparison (using portfolio ML 30d prediction when peer branch has >= 14 days of real history)
     locality_comparison = []
     for p in peer_rows:
         p_id = int(p["branch_id"])
         p_stars = float(p["star_rating"] or 4.0)
         p_eco = float(1 if p["eco_certified"] else 0)
-        p_30_occs = []
-        p_30_revs = []
-        for offset in range(1, 31):
-            f_d = today + timedelta(days=offset)
-            m_dow = ((f_d.weekday() + 1) % 7) + 1
-            x_p = np.array([[p_id, p_stars, p_eco, m_dow, f_d.month]])
-            p_30_occs.append(float(np.clip(occ_model.predict(x_p)[0], 15.0, 98.0)))
-            p_30_revs.append(float(max(0.0, rev_model.predict(x_p)[0])))
-        pred_30_occ = round(sum(p_30_occs) / 30.0, 1)
-        proj_30_rev = round(sum(p_30_revs), 0)
         hist_occ = float(p["historical_occupancy_pct"] or 0.0)
-        signal = "SURGE" if pred_30_occ >= 65.0 else ("PROMO" if pred_30_occ <= 35.0 else "STEADY")
+        p_days = int(peer_day_counts.get(float(p_id), peer_day_counts.get(p_id, 0)))
+        if p_days >= 14:
+            p_30_occs = []
+            p_30_revs = []
+            for offset in range(1, 31):
+                f_d = today + timedelta(days=offset)
+                m_dow = ((f_d.weekday() + 1) % 7) + 1
+                x_p = np.array([[p_id, p_stars, p_eco, m_dow, f_d.month]])
+                p_30_occs.append(float(np.clip(peer_occ_model.predict(x_p)[0], 0.0, 100.0)))
+                p_30_revs.append(float(max(0.0, peer_rev_model.predict(x_p)[0])))
+            pred_30_occ = round(sum(p_30_occs) / 30.0, 1)
+            proj_30_rev = round(sum(p_30_revs), 0)
+            signal = "SURGE" if pred_30_occ >= 65.0 else ("PROMO" if pred_30_occ <= 35.0 else "STEADY")
+        else:
+            pred_30_occ = hist_occ
+            proj_30_rev = 0.0
+            signal = "COLLECTING"
         addr_parts = [part.strip() for part in str(p["address"] or "").split(",") if part.strip()]
         locality_lbl = addr_parts[-2] if len(addr_parts) >= 2 else str(p["city"])
         locality_comparison.append({
@@ -417,6 +447,8 @@ def generate_90_day_forecast(branch_id: Optional[int] = None) -> dict:
         "recommendations": recommendations,
         "summary": {
             "avg_predicted_occupancy": avg_occ,
+            "historical_avg_occupancy": round(float(df["occupancy_pct"].mean()), 1),
+            "training_days_count": int(len(df)),
             "projected_90d_revenue_inr": total_rev,
             "recommended_multiplier": recommended_multiplier,
             "strategy_headline": strategy_headline,

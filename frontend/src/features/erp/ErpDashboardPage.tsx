@@ -157,7 +157,7 @@ export function ErpDashboardPage({
   const [ledgerTxs, setLedgerTxs] = useState<LedgerTx[]>([]);
   const [payrollRecords, setPayrollRecords] = useState<PayrollRecord[]>([]);
   const [totalPayrollInr, setTotalPayrollInr] = useState(0);
-  const [payMonth, setPayMonth] = useState("2026-12");
+  const [payMonth, setPayMonth] = useState(() => new Date().toISOString().slice(0, 7));
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
